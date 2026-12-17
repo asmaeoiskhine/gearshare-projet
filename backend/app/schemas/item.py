@@ -1,24 +1,46 @@
+"""Schémas Pydantic du contrat de l'API pour les items."""
+from datetime import datetime
+from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class ItemCreate(BaseModel):
+class ItemReplace(BaseModel):
+    """Corps de PUT : tous les champs modifiables, obligatoires.
+    Le propriétaire ne fait pas partie de ce qu'on remplace."""
+
     model_config = ConfigDict(extra="forbid")
 
     titre: str = Field(min_length=3, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
-    tarif_jour: float = Field(gt=0)
+    # Numeric(8, 2) en base : 6 chiffres avant la virgule, 2 après
+    tarif_jour: Decimal = Field(gt=0, max_digits=8, decimal_places=2)
     disponible: bool = True
 
 
-class ItemRead(BaseModel):
-    id: int
-    titre: str
-    description: str | None
-    tarif_jour: float
-    disponible: bool
+class ItemCreate(ItemReplace):
+    # TODO séance 5 : le propriétaire viendra du jeton, plus du corps
+    owner_id: int = Field(ge=1)
+
 
 class ItemUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     titre: str | None = Field(default=None, min_length=3, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
-    tarif_jour: float | None = Field(default=None, gt=0)
+    tarif_jour: Decimal | None = Field(default=None, gt=0, max_digits=8, decimal_places=2)
     disponible: bool | None = None
+
+
+class ItemRead(BaseModel):
+    """Construit depuis l'objet SQLAlchemy (from_attributes)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    owner_id: int
+    titre: str
+    description: str | None
+    tarif_jour: Decimal
+    disponible: bool
+    created_at: datetime
