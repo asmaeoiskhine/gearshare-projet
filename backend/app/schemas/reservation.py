@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.avis import AvisRead
+
 
 class ReservationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -29,6 +31,7 @@ class ReservationRead(BaseModel):
     date_debut: date
     date_fin: date
     statut: Literal["active", "annulee", "terminee"]
+    avis: AvisRead | None = None  # l'avis de l'emprunteur, s'il en a laissé un
 
 
 class ReservationStatutUpdate(BaseModel):

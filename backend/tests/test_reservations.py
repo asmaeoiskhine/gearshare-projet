@@ -31,7 +31,7 @@ def test_creer_une_reservation_renvoie_201_et_statut_active(
 
     corps = response.json()
     assert response.status_code == 201
-    assert corps == {"id": corps["id"], **payload, "borrower_id": bob.id, "statut": "active"}
+    assert corps == {"id": corps["id"], **payload, "borrower_id": bob.id, "statut": "active", "avis": None}
 
 
 def test_une_reservation_creee_est_relisible_par_get(

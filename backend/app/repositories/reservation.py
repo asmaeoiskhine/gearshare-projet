@@ -1,7 +1,7 @@
 from datetime import date
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.reservation import Reservation
 
@@ -16,7 +16,8 @@ class ReservationRepository:
         return self.db.get(Reservation, reservation_id)
 
     def list_all(self, *, item_id: int | None = None, skip: int = 0, limit: int = 20) -> list[Reservation]:
-        stmt = select(Reservation)
+        # selectinload : l'avis de chaque réservation est chargé en une requête (pas de N+1)
+        stmt = select(Reservation).options(selectinload(Reservation.avis))
         if item_id is not None:
             stmt = stmt.where(Reservation.item_id == item_id)
         stmt = stmt.order_by(Reservation.date_debut, Reservation.id).offset(skip).limit(limit)
