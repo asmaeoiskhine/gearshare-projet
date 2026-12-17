@@ -45,3 +45,27 @@ class Avis(Base):
     )
 
     reservation: Mapped["Reservation"] = relationship(back_populates="avis")
+
+
+# --- Réputation d'un matériel, calculée à la lecture ---------------------------------------
+# Deux sous-requêtes corrélées, ajoutées au SELECT des items : la moyenne et le nombre
+# d'avis sont calculés dans la MÊME requête que la liste, donc sans N+1, et sans colonne
+# dupliquée qui pourrait se désynchroniser.
+from sqlalchemy import select  # noqa: E402
+from sqlalchemy.orm import column_property  # noqa: E402
+
+from app.models.item import Item  # noqa: E402
+from app.models.reservation import Reservation  # noqa: E402
+
+Item.note_moyenne = column_property(
+    select(func.round(func.avg(Avis.note), 1))
+    .join(Reservation, Reservation.id == Avis.reservation_id)
+    .where(Reservation.item_id == Item.id)
+    .scalar_subquery()
+)
+Item.nombre_avis = column_property(
+    select(func.count(Avis.id))
+    .join(Reservation, Reservation.id == Avis.reservation_id)
+    .where(Reservation.item_id == Item.id)
+    .scalar_subquery()
+)

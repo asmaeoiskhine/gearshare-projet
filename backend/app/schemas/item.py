@@ -47,3 +47,6 @@ class ItemRead(BaseModel):
     disponible: bool
     created_at: datetime
     owner: OwnerRead
+    # Réputation (feature avis) : calculée à la lecture. Pas de moyenne sans avis.
+    note_moyenne: float | None
+    nombre_avis: int

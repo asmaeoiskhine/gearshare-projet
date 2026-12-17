@@ -3,11 +3,14 @@
 Rappel des fixtures : le vélo (`item_velo`) appartient à Alice ; Bob l'a réservé
 (`reservation_active`) ; Carol n'a rien à voir avec ce prêt.
 """
+from datetime import date, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
-from app.models import Avis, Reservation
+from app.models import Avis, Item, Reservation, User
 
 TERMINER = {"statut": "terminee"}
 
@@ -184,3 +187,85 @@ def test_l_avis_apparait_dans_la_reservation(
     reservations = client_bob.get("/reservations", params={"item_id": pret_termine.item_id}).json()
 
     assert reservations[0]["avis"]["note"] == 4
+
+
+# --- US-03 — Voir la réputation sur l'annonce ---------------------------------------------
+
+
+@pytest.fixture
+def velo_note_4_et_5(db: Session, item_velo: Item, bob: User, carol: User) -> Item:
+    """Le vélo d'Alice a été prêté deux fois (à Bob, puis à Carol), noté 4 puis 5."""
+    for emprunteur, note, debut in [(bob, 4, date(2026, 6, 1)), (carol, 5, date(2026, 7, 1))]:
+        reservation = Reservation(
+            item_id=item_velo.id, borrower_id=emprunteur.id, statut="terminee",
+            date_debut=debut, date_fin=debut + timedelta(days=3),
+        )
+        db.add(reservation)
+        db.flush()
+        db.add(Avis(reservation_id=reservation.id, note=note))
+    db.flush()
+    return item_velo
+
+
+def test_ac_03_1_moyenne_et_nombre_d_avis_sur_l_annonce(
+    client_bob: TestClient, velo_note_4_et_5: Item
+) -> None:
+    detail = client_bob.get(f"/items/{velo_note_4_et_5.id}").json()
+    dans_la_liste = client_bob.get("/items").json()[0]
+
+    for annonce in (detail, dans_la_liste):
+        assert (annonce["note_moyenne"], annonce["nombre_avis"]) == (4.5, 2)
+
+
+def test_ac_03_2_sans_avis_pas_de_moyenne(client: TestClient, item_velo: Item) -> None:
+    annonce = client.get(f"/items/{item_velo.id}").json()
+
+    assert (annonce["note_moyenne"], annonce["nombre_avis"]) == (None, 0)
+
+
+def test_ac_03_3_la_reputation_est_visible_sans_connexion(
+    client: TestClient, velo_note_4_et_5: Item
+) -> None:
+    response = client.get(f"/items/{velo_note_4_et_5.id}")
+
+    assert response.status_code == 200
+    assert response.json()["nombre_avis"] == 2
+
+
+def test_ac_03_4_les_avis_d_un_autre_materiel_ne_comptent_pas(
+    client: TestClient, client_alice: TestClient, velo_note_4_et_5: Item
+) -> None:
+    perceuse = client_alice.post("/items", json={"titre": "Perceuse", "tarif_jour": 5}).json()
+
+    annonce = client.get(f"/items/{perceuse['id']}").json()
+
+    assert (annonce["note_moyenne"], annonce["nombre_avis"]) == (None, 0)
+
+
+def test_la_liste_avec_reputation_reste_a_deux_requetes_sql(
+    client: TestClient, db: Session, velo_note_4_et_5: Item
+) -> None:
+    # Pas de N+1 : 10 objets de plus, chacun à un propriétaire différent,
+    # toujours 2 requêtes (items avec leur réputation + propriétaires).
+    for i in range(10):
+        proprietaire = User(email=f"user{i}@esiee.fr", display_name=f"User {i}", password_hash="x")
+        db.add(proprietaire)
+        db.flush()
+        db.add(Item(owner_id=proprietaire.id, titre=f"Objet {i}", tarif_jour=5))
+    db.flush()
+    db.expunge_all()  # sinon les propriétaires déjà en mémoire masqueraient un N+1
+    requetes: list[str] = []
+
+    def compter(conn, cursor, statement, *args) -> None:
+        requetes.append(statement)
+
+    connexion = db.connection()
+    event.listen(connexion, "before_cursor_execute", compter)
+    try:
+        response = client.get("/items", params={"limit": 50})
+    finally:
+        event.remove(connexion, "before_cursor_execute", compter)
+
+    assert len(response.json()) == 11
+    selects = [r for r in requetes if r.lstrip().upper().startswith("SELECT")]
+    assert len(selects) == 2
