@@ -1,0 +1,20 @@
+"""Exceptions métier. Aucune ne connaît HTTP : la traduction en code de statut
+est faite une seule fois, dans app/main.py."""
+
+
+class DomainError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+class RessourceIntrouvable(DomainError):
+    """La ressource demandée n'existe pas."""
+
+
+class ConflitMetier(DomainError):
+    """L'action contredit une règle métier (créneau pris, déjà annulée...)."""
+
+
+class AccesRefuse(DomainError):
+    """L'utilisateur n'a pas le droit de faire cette action."""
