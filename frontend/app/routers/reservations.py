@@ -50,6 +50,39 @@ def changer_statut(
         api_client.change_reservation_statut(token, reservation_id, statut)
     except ApiError as exc:
         if exc.status_code != 409:
-            raise
+            raise  # 401, 403, 404... : le gestionnaire global s'en charge
+        # 409 : la réservation n'est plus active (déjà annulée, déjà terminée...)
+        if statut == "terminee":
+            return RedirectResponse(f"/items/{item_id}?cloture=impossible", status_code=303)
         return RedirectResponse(f"/items/{item_id}?annulation=deja", status_code=303)
+    if statut == "terminee":
+        return RedirectResponse(f"/items/{item_id}?cloture=ok", status_code=303)
     return RedirectResponse(f"/items/{item_id}?annulation=ok", status_code=303)
+
+
+@router.post("/reservations/{reservation_id}/avis")
+def laisser_avis(
+    request: Request,
+    reservation_id: int,
+    token: Token,
+    item_id: Annotated[int, Form()],
+    note: Annotated[str, Form()] = "",
+    commentaire: Annotated[str, Form()] = "",
+) -> Response:
+    # Le navigateur envoie du texte : on le convertit en entier quand c'est possible,
+    # sinon on le transmet tel quel et c'est le backend qui le refuse (422).
+    note_envoyee: int | str = int(note) if note.strip().lstrip("-").isdigit() else note
+    try:
+        api_client.create_avis(token, reservation_id, note_envoyee, commentaire or None)
+    except ApiError as exc:
+        # 409 (prêt non terminé, avis déjà laissé) et 422 (note invalide) : sur la page
+        if exc.status_code not in (409, 422):
+            raise
+        return render_detail(
+            request,
+            item_id,
+            status_code=exc.status_code,
+            erreurs_avis=exc.messages(),
+            saisie_avis={"reservation_id": reservation_id, "note": note, "commentaire": commentaire},
+        )
+    return RedirectResponse(f"/items/{item_id}?avis=ok", status_code=303)

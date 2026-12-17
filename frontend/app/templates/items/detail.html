@@ -15,11 +15,27 @@
 {% if params.get("annulation") == "deja" %}
   <p class="alerte alerte-erreur">Cette réservation est déjà annulée.</p>
 {% endif %}
+{% if params.get("cloture") == "ok" %}
+  <p class="alerte alerte-succes">Le prêt est clôturé. L'emprunteur peut maintenant laisser un avis.</p>
+{% endif %}
+{% if params.get("cloture") == "impossible" %}
+  <p class="alerte alerte-erreur">Seul un prêt en cours peut être clôturé.</p>
+{% endif %}
+{% if params.get("avis") == "ok" %}
+  <p class="alerte alerte-succes">Merci, votre avis est enregistré.</p>
+{% endif %}
 
 <p>{{ item.description or "Pas de description." }}</p>
 {% if item.owner %}<p><strong>Prêté par :</strong> {{ item.owner.display_name }}</p>{% endif %}
 <p><strong>Tarif :</strong> {{ item.tarif_jour }} € / jour</p>
 <p><strong>Statut :</strong> {{ "Disponible" if item.disponible else "Indisponible" }}</p>
+<p><strong>Avis :</strong>
+  {% if item.nombre_avis %}
+    {{ "%.1f"|format(item.note_moyenne) }} / 5 ({{ item.nombre_avis }} avis)
+  {% else %}
+    pas encore d'avis
+  {% endif %}
+</p>
 
 <h2>Réservations</h2>
 {% if reservations is none %}
@@ -27,7 +43,7 @@
 {% elif reservations %}
   <table>
     <thead>
-      <tr><th>Du</th><th>Au</th><th>Statut</th><th></th></tr>
+      <tr><th>Du</th><th>Au</th><th>Statut</th><th>Avis</th><th></th></tr>
     </thead>
     <tbody>
       {% for reservation in reservations %}
@@ -35,12 +51,20 @@
           <td>{{ reservation.date_debut }}</td>
           <td>{{ reservation.date_fin }}</td>
           <td>{{ reservation.statut }}</td>
+          <td>{% if reservation.avis %}{{ reservation.avis.note }} / 5{% endif %}</td>
           <td>
             {% if reservation.statut == "active" %}
               <form method="post" action="/reservations/{{ reservation.id }}">
                 <input type="hidden" name="statut" value="annulee">
                 <input type="hidden" name="item_id" value="{{ item.id }}">
                 <button type="submit">Annuler</button>
+              </form>
+              {# Le frontend ne sait pas qui est connecté : le backend refusera (403) si ce
+                 n'est pas le propriétaire du matériel. #}
+              <form method="post" action="/reservations/{{ reservation.id }}">
+                <input type="hidden" name="statut" value="terminee">
+                <input type="hidden" name="item_id" value="{{ item.id }}">
+                <button type="submit">Clôturer le prêt</button>
               </form>
             {% endif %}
           </td>
@@ -51,6 +75,30 @@
 {% else %}
   <p>Aucune réservation pour cet objet.</p>
 {% endif %}
+
+{% if erreurs_avis %}
+  <div class="alerte alerte-erreur">
+    <ul>
+      {% for message in erreurs_avis %}
+        <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+{% for reservation in (reservations or []) if reservation.statut == "terminee" and not reservation.avis %}
+  {% if loop.first %}<h2>Laisser un avis</h2>{% endif %}
+  {% set saisie_ici = saisie_avis if saisie_avis and saisie_avis.reservation_id == reservation.id else none %}
+  <form method="post" action="/reservations/{{ reservation.id }}/avis">
+    <p>Prêt du {{ reservation.date_debut }} au {{ reservation.date_fin }}</p>
+    <input type="hidden" name="item_id" value="{{ item.id }}">
+    <label for="note-{{ reservation.id }}">Note (de 1 à 5)</label>
+    <input type="number" id="note-{{ reservation.id }}" name="note" min="1" max="5" step="1"
+           value="{{ saisie_ici.note if saisie_ici else '' }}" required>
+    <label for="commentaire-{{ reservation.id }}">Commentaire (facultatif)</label>
+    <textarea id="commentaire-{{ reservation.id }}" name="commentaire" maxlength="1000">{{ saisie_ici.commentaire if saisie_ici else '' }}</textarea>
+    <button type="submit">Envoyer mon avis</button>
+  </form>
+{% endfor %}
 
 <h2>Réserver</h2>
 {% if erreurs %}
