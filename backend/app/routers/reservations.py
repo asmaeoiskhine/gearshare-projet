@@ -2,19 +2,21 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
 
-from app.api.deps import DbSession
+from app.api.deps import CurrentUser, DbSession, get_current_user
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
-from app.repositories.user import UserRepository
 from app.schemas.reservation import ReservationCreate, ReservationRead, ReservationStatutUpdate
 from app.services.reservation import ReservationService
 
-router = APIRouter(prefix="/reservations", tags=["reservations"])
+# Toutes les routes /reservations demandent d'être connecté.
+router = APIRouter(
+    prefix="/reservations", tags=["reservations"], dependencies=[Depends(get_current_user)]
+)
 
 
 def get_reservation_service(db: DbSession) -> ReservationService:
-    return ReservationService(ReservationRepository(db), ItemRepository(db), UserRepository(db))
+    return ReservationService(ReservationRepository(db), ItemRepository(db))
 
 
 ReservationServiceDep = Annotated[ReservationService, Depends(get_reservation_service)]
@@ -22,10 +24,12 @@ ReservationId = Annotated[int, Path(ge=1)]
 
 
 @router.post("", response_model=ReservationRead, status_code=201)
-def create_reservation(payload: ReservationCreate, service: ReservationServiceDep) -> Reservation:
+def create_reservation(
+    payload: ReservationCreate, current_user: CurrentUser, service: ReservationServiceDep
+) -> Reservation:
     return service.creer(
         item_id=payload.item_id,
-        borrower_id=payload.borrower_id,
+        borrower_id=current_user.id,  # l'emprunteur vient du jeton
         debut=payload.date_debut,
         fin=payload.date_fin,
     )
@@ -50,7 +54,8 @@ def get_reservation(reservation_id: ReservationId, service: ReservationServiceDe
 def update_reservation(
     reservation_id: ReservationId,
     payload: ReservationStatutUpdate,
+    current_user: CurrentUser,
     service: ReservationServiceDep,
 ) -> Reservation:
     # Le schéma n'accepte que {"statut": "annulee"} : c'est la seule transition exposée.
-    return service.annuler(reservation_id)
+    return service.annuler(reservation_id, current_user_id=current_user.id)

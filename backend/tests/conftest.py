@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import get_db
 from app.core.config import settings
+from app.core.security import create_access_token
 from app.main import app
 from app.models import Base, Item, Reservation, User
 
@@ -60,6 +61,29 @@ def client(db: Session) -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+def _bearer(user: User) -> dict[str, str]:
+    # On fabrique le jeton directement : le login a ses propres tests,
+    # les autres tests n'ont pas à le rejouer.
+    return {"Authorization": f"Bearer {create_access_token(user.id)}"}
+
+
+@pytest.fixture
+def client_alice(client: TestClient, alice: User) -> TestClient:
+    # Dépend de `client` sans s'en servir : c'est `client` qui installe l'override
+    # de get_db. Et c'est une instance DISTINCTE : `client` reste anonyme.
+    return TestClient(app, headers=_bearer(alice))
+
+
+@pytest.fixture
+def client_bob(client: TestClient, bob: User) -> TestClient:
+    return TestClient(app, headers=_bearer(bob))
+
+
+@pytest.fixture
+def client_carol(client: TestClient, carol: User) -> TestClient:
+    return TestClient(app, headers=_bearer(carol))
 
 
 # --- données ------------------------------------------------------------------

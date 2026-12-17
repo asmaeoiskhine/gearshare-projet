@@ -18,3 +18,7 @@ class ConflitMetier(DomainError):
 
 class AccesRefuse(DomainError):
     """L'utilisateur n'a pas le droit de faire cette action."""
+
+
+class EmailDejaUtilise(DomainError):
+    """Un compte existe déjà avec cet email (inscription)."""

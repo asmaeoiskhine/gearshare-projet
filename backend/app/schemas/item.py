@@ -21,8 +21,8 @@ class ItemReplace(BaseModel):
 
 
 class ItemCreate(ItemReplace):
-    # TODO séance 5 : le propriétaire viendra du jeton, plus du corps
-    owner_id: int = Field(ge=1)
+    """Corps de POST /items. Pas de owner_id : le propriétaire vient du jeton.
+    Avec extra="forbid", un client qui envoie quand même owner_id reçoit un 422."""
 
 
 class ItemUpdate(BaseModel):

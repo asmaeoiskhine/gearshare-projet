@@ -1,7 +1,8 @@
 """Tests de contrat de la ressource items (repris de la séance 2).
 
 Ce qui a changé depuis la séance 2, à cause du nouveau contrat :
-- un item a un propriétaire : `owner_id` est obligatoire à la création ;
+- un item a un propriétaire, qui vient du jeton (séance 5) : les écritures se font
+  avec `client_alice`, et `owner_id` n'est plus dans le corps ;
 - `tarif_jour` est un Numeric en base : l'API le renvoie en chaîne ("8.50") ;
 - les identifiants sont attribués par PostgreSQL : on ne suppose plus qu'ils valent 1 ;
 - l'état initial se construit avec la session de test (`db`) au lieu de `storage`.
@@ -16,15 +17,12 @@ from sqlalchemy.orm import Session
 from app.models import Item, User
 
 
-def item_valide(owner: User, **champs: Any) -> dict[str, Any]:
-    return {
-        "owner_id": owner.id, "titre": "Vélo de ville", "description": "Trois vitesses",
-        "tarif_jour": 8.5, **champs,
-    }
+def item_valide(**champs: Any) -> dict[str, Any]:
+    return {"titre": "Vélo de ville", "description": "Trois vitesses", "tarif_jour": 8.5, **champs}
 
 
-def test_creer_un_item_renvoie_201_et_l_item(client: TestClient, alice: User) -> None:
-    response = client.post("/items", json=item_valide(alice))
+def test_creer_un_item_renvoie_201_et_l_item(client: TestClient, client_alice: TestClient, alice: User) -> None:
+    response = client_alice.post("/items", json=item_valide())
 
     corps = response.json()
     assert response.status_code == 201
@@ -34,8 +32,8 @@ def test_creer_un_item_renvoie_201_et_l_item(client: TestClient, alice: User) ->
     assert corps["owner"] == {"id": alice.id, "display_name": "Alice"}
 
 
-def test_un_item_cree_est_bien_en_base(client: TestClient, db: Session, alice: User) -> None:
-    item_id = client.post("/items", json=item_valide(alice)).json()["id"]
+def test_un_item_cree_est_bien_en_base(client: TestClient, client_alice: TestClient, db: Session, alice: User) -> None:
+    item_id = client_alice.post("/items", json=item_valide()).json()["id"]
 
     en_base = db.get(Item, item_id)
     assert en_base is not None
@@ -82,38 +80,22 @@ def test_identifiant_invalide_renvoie_422(client: TestClient, item_id: str) -> N
     ],
 )
 def test_creation_item_invalide_renvoie_422(
-    client: TestClient, alice: User, champs: dict[str, Any], champ_en_erreur: str
+    client: TestClient, client_alice: TestClient, alice: User, champs: dict[str, Any], champ_en_erreur: str
 ) -> None:
-    response = client.post("/items", json=item_valide(alice, **champs))
+    response = client_alice.post("/items", json=item_valide(**champs))
 
     assert response.status_code == 422
     champs_en_erreur = [erreur["loc"][-1] for erreur in response.json()["detail"]]
     assert champ_en_erreur in champs_en_erreur
 
 
-def test_creation_sans_tarif_renvoie_422(client: TestClient, alice: User) -> None:
-    payload = item_valide(alice)
+def test_creation_sans_tarif_renvoie_422(client: TestClient, client_alice: TestClient, alice: User) -> None:
+    payload = item_valide()
     del payload["tarif_jour"]
 
-    response = client.post("/items", json=payload)
+    response = client_alice.post("/items", json=payload)
 
     assert response.status_code == 422
-
-
-def test_creation_sans_proprietaire_renvoie_422(client: TestClient) -> None:
-    response = client.post("/items", json={"titre": "Vélo de ville", "tarif_jour": 8.5})
-
-    assert response.status_code == 422
-    assert "owner_id" in [erreur["loc"][-1] for erreur in response.json()["detail"]]
-
-
-def test_creation_avec_un_proprietaire_inconnu_renvoie_404_et_n_ecrit_rien(
-    client: TestClient, db: Session
-) -> None:
-    response = client.post("/items", json={"owner_id": 999999, "titre": "Fantôme", "tarif_jour": 3})
-
-    assert response.status_code == 404
-    assert db.query(Item).filter_by(titre="Fantôme").count() == 0
 
 
 def test_lister_une_api_vide_renvoie_une_liste_vide(client: TestClient) -> None:
@@ -150,25 +132,25 @@ def test_lister_avec_skip_saute_les_premiers(client: TestClient, db: Session, al
 
 
 def test_lister_filtre_par_titre_sans_tenir_compte_de_la_casse(
-    client: TestClient, alice: User, item_velo: Item
+    client: TestClient, client_alice: TestClient, alice: User, item_velo: Item
 ) -> None:
-    client.post("/items", json=item_valide(alice, titre="Perceuse"))
+    client_alice.post("/items", json=item_valide(titre="Perceuse"))
 
     response = client.get("/items", params={"q": "VILLE"})
 
     assert [item["titre"] for item in response.json()] == ["Vélo de ville"]
 
 
-def test_lister_filtre_par_disponibilite(client: TestClient, alice: User, item_velo: Item) -> None:
-    client.post("/items", json=item_valide(alice, titre="Perceuse", disponible=False))
+def test_lister_filtre_par_disponibilite(client: TestClient, client_alice: TestClient, alice: User, item_velo: Item) -> None:
+    client_alice.post("/items", json=item_valide(titre="Perceuse", disponible=False))
 
     response = client.get("/items", params={"disponible": False})
 
     assert [item["titre"] for item in response.json()] == ["Perceuse"]
 
 
-def test_put_remplace_tous_les_champs(client: TestClient, item_velo: Item) -> None:
-    response = client.put(f"/items/{item_velo.id}", json={"titre": "Vélo pliant", "tarif_jour": 6.0})
+def test_put_remplace_tous_les_champs(client: TestClient, client_alice: TestClient, item_velo: Item) -> None:
+    response = client_alice.put(f"/items/{item_velo.id}", json={"titre": "Vélo pliant", "tarif_jour": 6.0})
 
     corps = response.json()
     assert response.status_code == 200
@@ -177,20 +159,20 @@ def test_put_remplace_tous_les_champs(client: TestClient, item_velo: Item) -> No
     )
 
 
-def test_put_sans_champ_obligatoire_renvoie_422(client: TestClient, item_velo: Item) -> None:
-    response = client.put(f"/items/{item_velo.id}", json={"titre": "Vélo pliant"})
+def test_put_sans_champ_obligatoire_renvoie_422(client: TestClient, client_alice: TestClient, item_velo: Item) -> None:
+    response = client_alice.put(f"/items/{item_velo.id}", json={"titre": "Vélo pliant"})
 
     assert response.status_code == 422
 
 
-def test_put_item_inconnu_renvoie_404(client: TestClient) -> None:
-    response = client.put("/items/999999", json={"titre": "Vélo pliant", "tarif_jour": 6.0})
+def test_put_item_inconnu_renvoie_404(client: TestClient, client_alice: TestClient) -> None:
+    response = client_alice.put("/items/999999", json={"titre": "Vélo pliant", "tarif_jour": 6.0})
 
     assert response.status_code == 404
 
 
-def test_patch_ne_modifie_que_les_champs_envoyes(client: TestClient, item_velo: Item) -> None:
-    response = client.patch(f"/items/{item_velo.id}", json={"titre": "Vélo pliant"})
+def test_patch_ne_modifie_que_les_champs_envoyes(client: TestClient, client_alice: TestClient, item_velo: Item) -> None:
+    response = client_alice.patch(f"/items/{item_velo.id}", json={"titre": "Vélo pliant"})
 
     corps = response.json()
     assert response.status_code == 200
@@ -199,23 +181,23 @@ def test_patch_ne_modifie_que_les_champs_envoyes(client: TestClient, item_velo: 
     assert corps["tarif_jour"] == "8.50"
 
 
-def test_patch_item_inconnu_renvoie_404(client: TestClient) -> None:
-    response = client.patch("/items/999999", json={"titre": "Vélo pliant"})
+def test_patch_item_inconnu_renvoie_404(client: TestClient, client_alice: TestClient) -> None:
+    response = client_alice.patch("/items/999999", json={"titre": "Vélo pliant"})
 
     assert response.status_code == 404
 
 
 def test_supprimer_un_item_renvoie_204_puis_404_a_la_lecture(
-    client: TestClient, item_velo: Item
+    client: TestClient, client_alice: TestClient, item_velo: Item
 ) -> None:
-    suppression = client.delete(f"/items/{item_velo.id}")
+    suppression = client_alice.delete(f"/items/{item_velo.id}")
     lecture = client.get(f"/items/{item_velo.id}")
 
     assert suppression.status_code == 204
     assert lecture.status_code == 404
 
 
-def test_supprimer_un_item_inconnu_renvoie_404(client: TestClient) -> None:
-    response = client.delete("/items/999999")
+def test_supprimer_un_item_inconnu_renvoie_404(client: TestClient, client_alice: TestClient) -> None:
+    response = client_alice.delete("/items/999999")
 
     assert response.status_code == 404

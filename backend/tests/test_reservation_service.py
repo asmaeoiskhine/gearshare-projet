@@ -12,13 +12,12 @@ from app.core.exceptions import ConflitMetier, RessourceIntrouvable
 from app.models import Item, Reservation, User
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
-from app.repositories.user import UserRepository
 from app.services.reservation import ReservationService
 
 
 @pytest.fixture
 def service(db: Session) -> ReservationService:
-    return ReservationService(ReservationRepository(db), ItemRepository(db), UserRepository(db))
+    return ReservationService(ReservationRepository(db), ItemRepository(db))
 
 
 @pytest.mark.parametrize(
@@ -58,7 +57,7 @@ def test_detection_chevauchement(
 def test_une_reservation_annulee_ne_bloque_plus_le_creneau(
     service: ReservationService, reservation_active: Reservation, carol: User
 ) -> None:
-    service.annuler(reservation_active.id)
+    service.annuler(reservation_active.id, current_user_id=reservation_active.borrower_id)
 
     nouvelle = service.creer(
         item_id=reservation_active.item_id, borrower_id=carol.id,
@@ -88,7 +87,7 @@ def test_reserver_un_item_inconnu_leve_introuvable(service: ReservationService, 
 def test_annuler_deux_fois_leve_un_conflit(
     service: ReservationService, reservation_active: Reservation
 ) -> None:
-    service.annuler(reservation_active.id)
+    service.annuler(reservation_active.id, current_user_id=reservation_active.borrower_id)
 
     with pytest.raises(ConflitMetier):
-        service.annuler(reservation_active.id)
+        service.annuler(reservation_active.id, current_user_id=reservation_active.borrower_id)

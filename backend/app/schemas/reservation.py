@@ -8,9 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class ReservationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # Pas de borrower_id : l'emprunteur vient du jeton (séance 5).
     item_id: int = Field(ge=1)
-    # TODO séance 5 : l'emprunteur viendra du jeton, plus du corps
-    borrower_id: int = Field(ge=1)
     date_debut: date
     date_fin: date
 

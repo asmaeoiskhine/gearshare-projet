@@ -1,10 +1,15 @@
 from collections.abc import Generator
 from typing import Annotated
 
-from fastapi import Depends
+import jwt
+from fastapi import Depends, HTTPException
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.core.security import decode_access_token
 from app.db.session import SessionLocal
+from app.models.user import User
+from app.repositories.user import UserRepository
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -27,3 +32,38 @@ def get_db() -> Generator[Session, None, None]:
 
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+
+# --- authentification (séance 5) -------------------------------------------------
+
+# auto_error=False : sans jeton, on renvoie NOTRE 401 (même message que les autres cas)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+
+CREDENTIALS_EXCEPTION = HTTPException(
+    status_code=401,
+    detail="Identifiants invalides",
+    headers={"WWW-Authenticate": "Bearer"},
+)
+
+
+def get_current_user(
+    token: Annotated[str | None, Depends(oauth2_scheme)],
+    db: DbSession,
+) -> User:
+    """Le même 401 quelle que soit la cause : pas de jeton, jeton malformé,
+    signature fausse, jeton expiré, utilisateur disparu."""
+    if not token:
+        raise CREDENTIALS_EXCEPTION
+    try:
+        user_id = decode_access_token(token)
+    except (jwt.PyJWTError, KeyError, ValueError):
+        raise CREDENTIALS_EXCEPTION from None
+
+    # On relit l'utilisateur en base : un compte supprimé ne doit plus passer.
+    user = UserRepository(db).get(user_id)
+    if user is None:
+        raise CREDENTIALS_EXCEPTION
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]

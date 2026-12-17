@@ -48,6 +48,7 @@ services:
     # surtout pas de DATABASE_URL ni des secrets.
     environment:
       API_BASE_URL: http://backend:8000
+      COOKIE_SECURE: "false"   # true dès que le site est servi en HTTPS
     depends_on:
       - backend
     ports:
