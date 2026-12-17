@@ -30,6 +30,9 @@ class Avis(Base):
     __table_args__ = (
         UniqueConstraint("reservation_id"),                       # → uq_avis_reservation_id
         CheckConstraint("note BETWEEN 1 AND 5", name="note"),     # → ck_avis_note
+        CheckConstraint(                                          # → ck_avis_commentaire_longueur
+            "char_length(commentaire) <= 1000", name="commentaire_longueur"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)

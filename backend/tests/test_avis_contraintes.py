@@ -11,12 +11,6 @@ from sqlalchemy.orm import Session
 from app.models import Avis, Reservation
 
 
-@pytest.fixture
-def pret_termine(db: Session, reservation_active: Reservation) -> Reservation:
-    reservation_active.statut = "terminee"
-    db.flush()
-    return reservation_active
-
 
 def test_ac_02_6_la_base_refuse_deux_avis_pour_la_meme_reservation(
     db: Session, pret_termine: Reservation
@@ -48,3 +42,12 @@ def test_supprimer_la_reservation_supprime_son_avis(db: Session, pret_termine: R
     db.flush()
 
     assert db.query(Avis).count() == 0
+
+
+def test_la_base_refuse_un_commentaire_de_plus_de_1000_caracteres(
+    db: Session, pret_termine: Reservation
+) -> None:
+    db.add(Avis(reservation_id=pret_termine.id, note=4, commentaire="x" * 1001))
+    with pytest.raises(IntegrityError, match="ck_avis_commentaire_longueur"):
+        db.flush()
+    db.rollback()

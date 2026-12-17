@@ -71,7 +71,10 @@ def laisser_avis(
 ) -> Response:
     # Le navigateur envoie du texte : on le convertit en entier quand c'est possible,
     # sinon on le transmet tel quel et c'est le backend qui le refuse (422).
-    note_envoyee: int | str = int(note) if note.strip().lstrip("-").isdigit() else note
+    try:
+        note_envoyee: int | str = int(note)
+    except ValueError:
+        note_envoyee = note
     try:
         api_client.create_avis(token, reservation_id, note_envoyee, commentaire or None)
     except ApiError as exc:

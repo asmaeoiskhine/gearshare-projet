@@ -11,6 +11,7 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.models import Avis, Item, Reservation, User
+from app.repositories.avis import AvisRepository
 
 TERMINER = {"statut": "terminee"}
 
@@ -64,6 +65,18 @@ def test_ac_01_4_seul_un_pret_actif_peut_etre_cloture(
     assert reservation_active.statut == statut
 
 
+def test_ac_01_3_un_non_proprietaire_est_refuse_meme_sur_une_reservation_annulee(
+    client_bob: TestClient, reservation_active: Reservation, db: Session
+) -> None:
+    # Droits (403) avant statut (409).
+    reservation_active.statut = "annulee"
+    db.flush()
+
+    response = client_bob.patch(f"/reservations/{reservation_active.id}", json=TERMINER)
+
+    assert response.status_code == 403
+
+
 def test_ac_01_5_cloturer_une_reservation_inexistante(client_alice: TestClient) -> None:
     response = client_alice.patch("/reservations/999999", json=TERMINER)
 
@@ -74,13 +87,6 @@ def test_ac_01_5_cloturer_une_reservation_inexistante(client_alice: TestClient) 
 
 AVIS = {"note": 4, "commentaire": "Vélo en très bon état, prêteuse ponctuelle."}
 
-
-@pytest.fixture
-def pret_termine(db: Session, reservation_active: Reservation) -> Reservation:
-    """Le prêt du vélo d'Alice à Bob, clôturé."""
-    reservation_active.statut = "terminee"
-    db.flush()
-    return reservation_active
 
 
 def nombre_d_avis(db: Session) -> int:
@@ -141,6 +147,15 @@ def test_ac_02_5_un_pret_non_termine_ne_peut_pas_etre_note(
     assert nombre_d_avis(db) == 0
 
 
+def test_ac_02_4_un_autre_utilisateur_est_refuse_avant_de_savoir_si_le_pret_est_termine(
+    client_carol: TestClient, reservation_active: Reservation
+) -> None:
+    # Droits (403) avant statut (409). Carol ne doit rien apprendre du prêt.
+    response = client_carol.post(f"/reservations/{reservation_active.id}/avis", json=AVIS)
+
+    assert response.status_code == 403
+
+
 def test_ac_02_6_un_second_avis_est_refuse(
     client_bob: TestClient, pret_termine: Reservation, db: Session
 ) -> None:
@@ -163,7 +178,7 @@ def test_ac_02_7_une_note_invalide_est_refusee(
     assert nombre_d_avis(db) == 0
 
 
-def test_ac_02_7_un_commentaire_trop_long_est_refuse(
+def test_un_commentaire_de_plus_de_1000_caracteres_est_refuse(
     client_bob: TestClient, pret_termine: Reservation
 ) -> None:
     response = client_bob.post(
@@ -179,6 +194,21 @@ def test_ac_02_8_avis_sur_une_reservation_inexistante(client_bob: TestClient) ->
     assert response.status_code == 404
 
 
+def test_ac_02_6_deux_envois_simultanes_donnent_un_409_et_pas_une_500(
+    client_bob: TestClient, pret_termine: Reservation, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Simule une course : un avis est déjà en base, mais la vérification du service
+    # ne le voit pas (comme si les deux requêtes étaient arrivées en même temps).
+    db.add(Avis(reservation_id=pret_termine.id, note=5))
+    db.flush()
+    monkeypatch.setattr(AvisRepository, "get_by_reservation", lambda self, reservation_id: None)
+
+    response = client_bob.post(f"/reservations/{pret_termine.id}/avis", json={"note": 1})
+
+    assert response.status_code == 409
+    assert [a.note for a in db.query(Avis).all()] == [5]
+
+
 def test_l_avis_apparait_dans_la_reservation(
     client_bob: TestClient, pret_termine: Reservation
 ) -> None:
@@ -187,6 +217,38 @@ def test_l_avis_apparait_dans_la_reservation(
     reservations = client_bob.get("/reservations", params={"item_id": pret_termine.item_id}).json()
 
     assert reservations[0]["avis"]["note"] == 4
+    assert "commentaire" not in reservations[0]["avis"]  # pas affiché dans le MVP (V2)
+
+
+def test_la_liste_des_reservations_avec_avis_reste_a_une_requete_par_table(
+    client_bob: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    for mois in range(1, 6):
+        reservation = Reservation(
+            item_id=item_velo.id, borrower_id=bob.id, statut="terminee",
+            date_debut=date(2025, mois, 1), date_fin=date(2025, mois, 3),
+        )
+        db.add(reservation)
+        db.flush()
+        db.add(Avis(reservation_id=reservation.id, note=4))
+    db.flush()
+    db.expunge_all()
+    requetes: list[str] = []
+
+    def compter(conn, cursor, statement, *args) -> None:
+        requetes.append(statement)
+
+    connexion = db.connection()
+    event.listen(connexion, "before_cursor_execute", compter)
+    try:
+        response = client_bob.get("/reservations", params={"item_id": item_velo.id})
+    finally:
+        event.remove(connexion, "before_cursor_execute", compter)
+
+    assert len(response.json()) == 5
+    selects = [r for r in requetes if r.lstrip().upper().startswith("SELECT")]
+    # 1 pour l'utilisateur du jeton, 1 pour les réservations, 1 pour leurs avis
+    assert len(selects) == 3
 
 
 # --- US-03 — Voir la réputation sur l'annonce ---------------------------------------------
@@ -226,10 +288,12 @@ def test_ac_03_2_sans_avis_pas_de_moyenne(client: TestClient, item_velo: Item) -
 def test_ac_03_3_la_reputation_est_visible_sans_connexion(
     client: TestClient, velo_note_4_et_5: Item
 ) -> None:
-    response = client.get(f"/items/{velo_note_4_et_5.id}")
+    detail = client.get(f"/items/{velo_note_4_et_5.id}")
+    dans_la_liste = client.get("/items").json()[0]
 
-    assert response.status_code == 200
-    assert response.json()["nombre_avis"] == 2
+    assert detail.status_code == 200
+    for annonce in (detail.json(), dans_la_liste):
+        assert (annonce["note_moyenne"], annonce["nombre_avis"]) == (4.5, 2)
 
 
 def test_ac_03_4_les_avis_d_un_autre_materiel_ne_comptent_pas(

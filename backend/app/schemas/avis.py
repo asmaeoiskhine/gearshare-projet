@@ -22,3 +22,13 @@ class AvisRead(BaseModel):
     note: int
     commentaire: str | None
     created_at: datetime
+
+
+class AvisResume(BaseModel):
+    """L'avis tel qu'il apparaît dans une réservation : la note seulement.
+    Le commentaire n'est pas affiché pour l'instant."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    note: int
