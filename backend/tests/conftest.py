@@ -1,54 +1,113 @@
+"""Fixtures communes.
+
+Depuis la séance 4, l'état vit dans PostgreSQL : les tests tournent sur une base
+dédiée (TEST_DATABASE_URL), jamais sur la base de développement. Chaque test
+s'exécute dans une transaction annulée à la fin : c'est l'équivalent du
+`storage.reset_all()` de la séance 2, garanti par le moteur.
+"""
 from collections.abc import Iterator
-from dataclasses import dataclass, fields
-from typing import Any
+from datetime import date
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.deps import get_db
+from app.core.config import settings
 from app.main import app
-from app.routers import items, reservations
+from app.models import Base, Item, Reservation, User
 
 
-@dataclass
-class Storage:
-    """Poignée sur l'état en mémoire de l'API, réservée aux tests."""
-
-    items: dict[int, dict[str, Any]]
-    reservations: dict[int, dict[str, Any]]
-
-    def reset_all(self) -> None:
-        for field in fields(self):
-            getattr(self, field.name).clear()
-
-
-@pytest.fixture
-def storage() -> Iterator[Storage]:
-    storage = Storage(items=items.FAKE_DB, reservations=reservations.FAKE_DB)
-    storage.reset_all()
-    yield storage
-    storage.reset_all()
+@pytest.fixture(scope="session")
+def engine() -> Iterator[Engine]:
+    if not settings.test_database_url:
+        pytest.exit("TEST_DATABASE_URL n'est pas définie : les tests refusent de toucher la base de dev.")
+    engine = create_engine(settings.test_database_url)
+    # create_all : uniquement pour les tests. En vrai, ce sont les migrations Alembic qui font foi.
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield engine
+    Base.metadata.drop_all(engine)
+    engine.dispose()
 
 
 @pytest.fixture
-def client(storage: Storage) -> TestClient:
-    return TestClient(app)
+def db(engine: Engine) -> Iterator[Session]:
+    """Une session par test, dans une transaction annulée à la fin."""
+    connection = engine.connect()
+    transaction = connection.begin()
+    session = sessionmaker(
+        bind=connection,
+        autoflush=False,
+        autocommit=False,
+        join_transaction_mode="create_savepoint",
+    )()
+
+    yield session
+
+    session.close()
+    transaction.rollback()  # tout ce que le test a écrit disparaît
+    connection.close()
 
 
 @pytest.fixture
-def item_velo(client: TestClient) -> dict[str, Any]:
-    """Un item déjà créé, renvoyé tel que l'API l'expose."""
-    response = client.post("/items", json={
-        "titre": "Vélo de ville", "description": "Trois vitesses", "tarif_jour": 8.5,
-    })
-    assert response.status_code == 201
-    return response.json()
+def client(db: Session) -> Iterator[TestClient]:
+    # La route demande get_db ; pendant les tests, elle reçoit la session de test
+    # (qui ne fait jamais de commit).
+    app.dependency_overrides[get_db] = lambda: db
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+# --- données ------------------------------------------------------------------
 
 
 @pytest.fixture
-def reservation_active(client: TestClient, item_velo: dict[str, Any]) -> dict[str, Any]:
-    """Une réservation active sur le vélo, renvoyée telle que l'API l'expose."""
-    response = client.post("/reservations", json={
-        "item_id": item_velo["id"], "date_debut": "2026-09-01", "date_fin": "2026-09-05",
-    })
-    assert response.status_code == 201
-    return response.json()
+def alice(db: Session) -> User:
+    user = User(email="alice@esiee.fr", display_name="Alice", password_hash="x")
+    db.add(user)
+    db.flush()
+    return user
+
+
+@pytest.fixture
+def bob(db: Session) -> User:
+    user = User(email="bob@esiee.fr", display_name="Bob", password_hash="x")
+    db.add(user)
+    db.flush()
+    return user
+
+
+@pytest.fixture
+def carol(db: Session) -> User:
+    user = User(email="carol@esiee.fr", display_name="Carol", password_hash="x")
+    db.add(user)
+    db.flush()
+    return user
+
+
+@pytest.fixture
+def item_velo(db: Session, alice: User) -> Item:
+    """Un vélo disponible, qui appartient à Alice."""
+    item = Item(
+        owner_id=alice.id, titre="Vélo de ville", description="Trois vitesses",
+        tarif_jour=Decimal("8.50"),
+    )
+    db.add(item)
+    db.flush()
+    return item
+
+
+@pytest.fixture
+def reservation_active(db: Session, item_velo: Item, bob: User) -> Reservation:
+    """Bob a réservé le vélo d'Alice du 1er au 5 septembre."""
+    reservation = Reservation(
+        item_id=item_velo.id, borrower_id=bob.id,
+        date_debut=date(2026, 9, 1), date_fin=date(2026, 9, 5), statut="active",
+    )
+    db.add(reservation)
+    db.flush()
+    return reservation

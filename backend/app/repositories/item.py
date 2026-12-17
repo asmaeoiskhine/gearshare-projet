@@ -13,7 +13,7 @@ class ItemRepository:
     def get(self, item_id: int) -> Item | None:
         return self.db.get(Item, item_id)
 
-    def list(
+    def list_all(
         self,
         *,
         skip: int = 0,
@@ -35,6 +35,13 @@ class ItemRepository:
     def add(self, item: Item) -> Item:
         self.db.add(item)
         self.db.flush()      # envoie l'INSERT, l'id est attribué, rien n'est validé
+        self.db.refresh(item)
+        return item
+
+    def save(self, item: Item) -> Item:
+        """Envoie les modifications d'un item déjà suivi par la session, et relit
+        la ligne : la valeur renvoyée est celle stockée en base (ex. 6.00 et pas 6.0)."""
+        self.db.flush()
         self.db.refresh(item)
         return item
 

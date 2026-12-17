@@ -8,12 +8,13 @@
 {% if items %}
   <table>
     <thead>
-      <tr><th>Objet</th><th>Tarif / jour</th><th>Statut</th></tr>
+      <tr><th>Objet</th><th>Propriétaire</th><th>Tarif / jour</th><th>Statut</th></tr>
     </thead>
     <tbody>
       {% for item in items %}
         <tr>
           <td><a href="/items/{{ item.id }}">{{ item.titre }}</a></td>
+          <td>{{ item.owner.display_name if item.owner else "" }}</td>
           <td>{{ item.tarif_jour }} €</td>
           <td>{{ "Disponible" if item.disponible else "Indisponible" }}</td>
         </tr>

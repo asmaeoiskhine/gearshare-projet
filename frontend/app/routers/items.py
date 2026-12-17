@@ -4,6 +4,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.api_client import ApiError, api_client
+from app.demo import DEMO_USER_ID
 from app.templating import templates
 
 router = APIRouter()
@@ -32,6 +33,7 @@ def create_item(
     disponible: Annotated[bool, Form()] = False,
 ) -> Response:
     data = {
+        "owner_id": DEMO_USER_ID,  # TODO séance 5 : le propriétaire viendra du jeton
         "titre": titre,
         # un champ vide arrive comme "" : on le transmet comme une absence de description
         "description": description or None,

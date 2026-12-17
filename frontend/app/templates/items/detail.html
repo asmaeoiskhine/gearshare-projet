@@ -17,6 +17,7 @@
 {% endif %}
 
 <p>{{ item.description or "Pas de description." }}</p>
+{% if item.owner %}<p><strong>Prêté par :</strong> {{ item.owner.display_name }}</p>{% endif %}
 <p><strong>Tarif :</strong> {{ item.tarif_jour }} € / jour</p>
 <p><strong>Statut :</strong> {{ "Disponible" if item.disponible else "Indisponible" }}</p>
 

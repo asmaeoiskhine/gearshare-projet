@@ -5,6 +5,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError, api_client
+from app.demo import DEMO_USER_ID
 from app.routers.items import render_detail
 
 router = APIRouter()
@@ -18,9 +19,12 @@ def reserver(
     date_fin: Annotated[date, Form()],
 ) -> Response:
     try:
-        api_client.create_reservation(item_id, date_debut, date_fin)
+        # TODO séance 5 : l'emprunteur viendra du jeton
+        api_client.create_reservation(item_id, DEMO_USER_ID, date_debut, date_fin)
     except ApiError as exc:
-        if exc.status_code != 422:
+        # 409 (créneau pris, objet indisponible) et 422 (dates invalides) :
+        # message sur le formulaire. Le reste part au gestionnaire global.
+        if exc.status_code not in (409, 422):
             raise  # 404, 503... : le gestionnaire global s'en charge
         return render_detail(
             request,

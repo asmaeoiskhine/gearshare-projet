@@ -1,16 +1,51 @@
 services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # pas de "ports:" : la base n'est jointe que par le backend, sur le réseau interne
+
+  # Un service qui applique les
+  # migrations une fois, puis s'arrête.
+  migrate:
+    build: ./backend
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/alembic:/code/alembic
+    command: alembic upgrade head
+
   backend:
     build: ./backend
+    env_file: .env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     volumes:
       - ./backend/app:/code/app
       - ./backend/tests:/code/tests
       - ./backend/pytest.ini:/code/pytest.ini
+      - ./backend/alembic:/code/alembic
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   frontend:
     build: ./frontend
+    # pas de env_file : le frontend n'a besoin que de l'adresse du backend,
+    # surtout pas de DATABASE_URL ni des secrets.
     environment:
       API_BASE_URL: http://backend:8000
     depends_on:
@@ -20,3 +55,6 @@ services:
     volumes:
       - ./frontend/app:/code/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
+
+volumes:
+  pgdata:

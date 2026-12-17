@@ -22,7 +22,7 @@ class ItemService:
     def lister(
         self, *, skip: int, limit: int, q: str | None, disponible: bool | None
     ) -> list[Item]:
-        return self.items.list(skip=skip, limit=limit, q=q, disponible=disponible)
+        return self.items.list_all(skip=skip, limit=limit, q=q, disponible=disponible)
 
     def creer(self, data: dict[str, Any]) -> Item:
         if self.users.get(data["owner_id"]) is None:
@@ -33,7 +33,7 @@ class ItemService:
         item = self.get(item_id)
         for champ, valeur in data.items():
             setattr(item, champ, valeur)
-        return item
+        return self.items.save(item)
 
     def supprimer(self, item_id: int) -> None:
         self.items.delete(self.get(item_id))
