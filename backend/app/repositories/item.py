@@ -1,5 +1,5 @@
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.item import Item
 
@@ -21,7 +21,9 @@ class ItemRepository:
         q: str | None = None,
         disponible: bool | None = None,
     ) -> list[Item]:
-        stmt = select(Item)
+        # selectinload : les propriétaires sont chargés en UNE requête pour toute la page,
+        # au lieu d'une requête par item au moment de la sérialisation (N+1).
+        stmt = select(Item).options(selectinload(Item.owner))
         if q:
             # valeur paramétrée par SQLAlchemy : pas d'injection SQL possible
             stmt = stmt.where(Item.titre.ilike(f"%{q}%"))

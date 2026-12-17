@@ -4,6 +4,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.user import OwnerRead
+
 
 class ItemReplace(BaseModel):
     """Corps de PUT : tous les champs modifiables, obligatoires.
@@ -44,3 +46,4 @@ class ItemRead(BaseModel):
     tarif_jour: Decimal
     disponible: bool
     created_at: datetime
+    owner: OwnerRead
