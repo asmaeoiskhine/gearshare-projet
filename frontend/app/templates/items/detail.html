@@ -22,7 +22,9 @@
 <p><strong>Statut :</strong> {{ "Disponible" if item.disponible else "Indisponible" }}</p>
 
 <h2>Réservations</h2>
-{% if reservations %}
+{% if reservations is none %}
+  <p><a href="/connexion?suivant=/items/{{ item.id }}">Connectez-vous</a> pour voir les réservations et réserver.</p>
+{% elif reservations %}
   <table>
     <thead>
       <tr><th>Du</th><th>Au</th><th>Statut</th><th></th></tr>

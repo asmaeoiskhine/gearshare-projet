@@ -5,7 +5,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError, api_client
-from app.demo import DEMO_USER_ID
+from app.auth import Token
 from app.routers.items import render_detail
 
 router = APIRouter()
@@ -15,12 +15,12 @@ router = APIRouter()
 def reserver(
     request: Request,
     item_id: int,
+    token: Token,
     date_debut: Annotated[date, Form()],
     date_fin: Annotated[date, Form()],
 ) -> Response:
     try:
-        # TODO séance 5 : l'emprunteur viendra du jeton
-        api_client.create_reservation(item_id, DEMO_USER_ID, date_debut, date_fin)
+        api_client.create_reservation(token, item_id, date_debut, date_fin)
     except ApiError as exc:
         # 409 (créneau pris, objet indisponible) et 422 (dates invalides) :
         # message sur le formulaire. Le reste part au gestionnaire global.
@@ -39,6 +39,7 @@ def reserver(
 @router.post("/reservations/{reservation_id}")
 def changer_statut(
     reservation_id: int,
+    token: Token,
     item_id: Annotated[int, Form()],
     statut: Annotated[str, Form()],
 ) -> Response:
@@ -46,7 +47,7 @@ def changer_statut(
     # un POST et appelle PATCH sur l'API. Il transmet le statut sans le juger :
     # c'est le backend qui décide si le changement est permis.
     try:
-        api_client.change_reservation_statut(reservation_id, statut)
+        api_client.change_reservation_statut(token, reservation_id, statut)
     except ApiError as exc:
         if exc.status_code != 409:
             raise

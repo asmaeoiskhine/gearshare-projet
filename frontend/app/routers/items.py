@@ -4,7 +4,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.api_client import ApiError, api_client
-from app.demo import DEMO_USER_ID
+from app.auth import Token, get_token
 from app.templating import templates
 
 router = APIRouter()
@@ -26,6 +26,7 @@ def new_item_page(request: Request) -> HTMLResponse:
 @router.post("/items")
 def create_item(
     request: Request,
+    token: Token,
     titre: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
     tarif_jour: Annotated[str, Form()] = "",
@@ -33,7 +34,6 @@ def create_item(
     disponible: Annotated[bool, Form()] = False,
 ) -> Response:
     data = {
-        "owner_id": DEMO_USER_ID,  # TODO séance 5 : le propriétaire viendra du jeton
         "titre": titre,
         # un champ vide arrive comme "" : on le transmet comme une absence de description
         "description": description or None,
@@ -42,7 +42,7 @@ def create_item(
         "disponible": disponible,
     }
     try:
-        item = api_client.create_item(data)
+        item = api_client.create_item(token, data)
     except ApiError as exc:
         if exc.status_code != 422:
             raise  # le gestionnaire global s'en charge
@@ -64,7 +64,10 @@ def render_detail(
     quand il faut réafficher la page avec des messages d'erreur.
     """
     item = api_client.get_item(item_id)
-    reservations = api_client.list_reservations(item_id)
+    # Les réservations ne sont visibles qu'une fois connecté (le backend exige un jeton).
+    # Sans cookie, on n'appelle même pas l'API : un visiteur peut voir l'objet.
+    token = get_token(request)
+    reservations = api_client.list_reservations(token, item_id) if token else None
     return templates.TemplateResponse(
         request,
         "items/detail.html",
