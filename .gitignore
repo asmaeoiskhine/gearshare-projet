@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environnements virtuels
+.venv/
+venv/
+
+# Secrets : jamais dans le dépôt
+.env
+
+# Système
+.DS_Store
