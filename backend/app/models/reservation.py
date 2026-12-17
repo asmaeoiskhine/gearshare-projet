@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 if TYPE_CHECKING:
+    from app.models.avis import Avis
     from app.models.item import Item
     from app.models.user import User
 
@@ -43,3 +44,7 @@ class Reservation(Base):
 
     item: Mapped["Item"] = relationship(back_populates="reservations")
     borrower: Mapped["User"] = relationship(back_populates="reservations")
+    # un seul avis par réservation (uselist=False) ; supprimé avec la réservation
+    avis: Mapped["Avis | None"] = relationship(
+        back_populates="reservation", uselist=False, passive_deletes=True
+    )
