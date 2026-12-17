@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Path, Query
 
-from app.schemas.reservation import ReservationCreate, ReservationRead
+from app.schemas.reservation import ReservationCreate, ReservationRead, ReservationStatutUpdate
 
 router = APIRouter(prefix="/reservations", tags=["reservations"])
 
@@ -47,3 +47,9 @@ def cancel_reservation(reservation_id: int = Path(ge=1)):
         raise HTTPException(status_code=409, detail="Reservation déjà annulée")
     reservation["statut"] = "annulee"
     return reservation
+
+
+@router.patch("/{reservation_id}", response_model=ReservationRead)
+def update_reservation_statut(payload: ReservationStatutUpdate, reservation_id: int = Path(ge=1)):
+    """Annulation au format REST, utilisée par le frontend (séance 4)."""
+    return cancel_reservation(reservation_id)

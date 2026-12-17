@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block title %}{{ item.titre }} — GearShare{% endblock %}
+
+{% block content %}
+<h1>{{ item.titre }}</h1>
+
+{% set params = request.query_params %}
+{% if params.get("reservation") == "ok" %}
+  <p class="alerte alerte-succes">Votre réservation est enregistrée.</p>
+{% endif %}
+{% if params.get("annulation") == "ok" %}
+  <p class="alerte alerte-succes">La réservation est annulée.</p>
+{% endif %}
+{% if params.get("annulation") == "deja" %}
+  <p class="alerte alerte-erreur">Cette réservation est déjà annulée.</p>
+{% endif %}
+
+<p>{{ item.description or "Pas de description." }}</p>
+<p><strong>Tarif :</strong> {{ item.tarif_jour }} € / jour</p>
+<p><strong>Statut :</strong> {{ "Disponible" if item.disponible else "Indisponible" }}</p>
+
+<h2>Réservations</h2>
+{% if reservations %}
+  <table>
+    <thead>
+      <tr><th>Du</th><th>Au</th><th>Statut</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for reservation in reservations %}
+        <tr>
+          <td>{{ reservation.date_debut }}</td>
+          <td>{{ reservation.date_fin }}</td>
+          <td>{{ reservation.statut }}</td>
+          <td>
+            {% if reservation.statut == "active" %}
+              <form method="post" action="/reservations/{{ reservation.id }}">
+                <input type="hidden" name="statut" value="annulee">
+                <input type="hidden" name="item_id" value="{{ item.id }}">
+                <button type="submit">Annuler</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p>Aucune réservation pour cet objet.</p>
+{% endif %}
+
+<h2>Réserver</h2>
+{% if erreurs %}
+  <div class="alerte alerte-erreur">
+    <ul>
+      {% for message in erreurs %}
+        <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<form method="post" action="/items/{{ item.id }}/reservations">
+  <label for="date_debut">Du</label>
+  <input type="date" id="date_debut" name="date_debut"
+         value="{{ saisie.date_debut if saisie else '' }}" required>
+  <label for="date_fin">Au</label>
+  <input type="date" id="date_fin" name="date_fin"
+         value="{{ saisie.date_fin if saisie else '' }}" required>
+  <button type="submit">Réserver</button>
+</form>
+
+<p><a href="/items">Retour à la liste</a></p>
+{% endblock %}

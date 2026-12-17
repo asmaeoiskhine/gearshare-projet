@@ -24,3 +24,10 @@ class ReservationRead(BaseModel):
     date_debut: date
     date_fin: date
     statut: Literal["active", "annulee"]
+
+class ReservationStatutUpdate(BaseModel):
+    """Corps de PATCH /reservations/{id} : seule l'annulation est permise."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    statut: Literal["annulee"]
