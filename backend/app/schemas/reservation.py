@@ -32,8 +32,10 @@ class ReservationRead(BaseModel):
 
 
 class ReservationStatutUpdate(BaseModel):
-    """Corps de PATCH /reservations/{id} : seule l'annulation est permise."""
+    """Corps de PATCH /reservations/{id} : annuler, ou clôturer le prêt (feature avis).
+
+    On ne peut jamais remettre une réservation à « active »."""
 
     model_config = ConfigDict(extra="forbid")
 
-    statut: Literal["annulee"]
+    statut: Literal["annulee", "terminee"]

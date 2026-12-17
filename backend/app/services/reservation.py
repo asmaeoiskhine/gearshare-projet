@@ -53,3 +53,21 @@ class ReservationService:
             )
         reservation.statut = "annulee"
         return self.reservations.save(reservation)
+
+    def terminer(self, reservation_id: int, *, current_user_id: int) -> Reservation:
+        """Clôturer le prêt : le matériel est revenu (prérequis de la feature avis)."""
+        reservation = self.get(reservation_id)
+        # Seul le prêteur sait que le matériel est revenu
+        if current_user_id != reservation.item.owner_id:
+            raise AccesRefuse("Seul le propriétaire du matériel peut clôturer ce prêt")
+        if reservation.statut != "active":
+            raise ConflitMetier(
+                f"Seul un prêt en cours peut être clôturé (statut actuel : {reservation.statut})"
+            )
+        reservation.statut = "terminee"
+        return self.reservations.save(reservation)
+
+    def changer_statut(self, reservation_id: int, statut: str, *, current_user_id: int) -> Reservation:
+        if statut == "terminee":
+            return self.terminer(reservation_id, current_user_id=current_user_id)
+        return self.annuler(reservation_id, current_user_id=current_user_id)

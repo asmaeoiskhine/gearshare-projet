@@ -167,8 +167,9 @@ def test_annuler_une_reservation_inconnue_renvoie_404(client_bob: TestClient) ->
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("corps", [{"statut": "active"}, {"statut": "terminee"}, {}])
-def test_patch_n_accepte_que_l_annulation(
+# "terminee" est accepté depuis la feature avis (clôture d'un prêt, tests dans test_feature_avis.py)
+@pytest.mark.parametrize("corps", [{"statut": "active"}, {"statut": "rendu"}, {}])
+def test_patch_refuse_les_statuts_non_autorises(
     client_bob: TestClient, reservation_active: Reservation, corps: dict[str, str]
 ) -> None:
     response = client_bob.patch(f"/reservations/{reservation_active.id}", json=corps)
