@@ -21,4 +21,4 @@ class AccesRefuse(DomainError):
 
 
 class EmailDejaUtilise(DomainError):
-    """Un compte existe déjà avec cet email (inscription)."""
+    """Un compte existe déjà avec cet email (inscription ou changement d'email)."""
