@@ -427,6 +427,9 @@ def test_ac_02_2_objets_reservations_et_avis_restent_rattaches(
     )
 
     assert alice_change.status_code == bob_change.status_code == 200
+    # toujours les mêmes comptes, et pas de nouveaux avec la nouvelle adresse
+    assert alice_change.json()["id"] == alice.id
+    assert bob_change.json()["id"] == bob.id
     for ligne in (item_velo, pret_termine, avis):
         db.refresh(ligne)
     assert item_velo.owner_id == alice.id
