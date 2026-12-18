@@ -6,6 +6,7 @@ from pydantic import (
     EmailStr,
     Field,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 
@@ -50,6 +51,13 @@ class DisplayNameUpdate(BaseModel):
     display_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)
     ]
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_sans_nul(cls, value: str) -> str:
+        if "\x00" in value:  # PostgreSQL ne sait pas le stocker dans un texte
+            raise ValueError("Le nom contient un caractère interdit")
+        return value
 
 
 class UserRead(BaseModel):

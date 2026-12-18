@@ -289,3 +289,6 @@ Toutes les décisions ont été prises par Asmae pendant le cadrage.
   cet email ». Ce défaut existe déjà ; il sera traité à part, hors de cette feature.
 - Faut-il traduire les messages d'erreur de longueur et de format ? Ils s'affichent en anglais, à
   l'inscription comme sur la page « Mon compte ».
+- Faut-il aussi refuser le caractère NUL dans le nom à l'inscription ? Elle a la même faiblesse que
+  celle corrigée sur « Mon compte » après la relecture : un nom qui contient ce caractère invisible
+  provoque une erreur interne au lieu d'être refusé. Hors de cette feature.

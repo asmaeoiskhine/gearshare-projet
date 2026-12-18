@@ -651,6 +651,17 @@ def test_ac_03_7_longueur_du_nom_sans_les_espaces_autour(
     assert alice.display_name == (nom if code == 200 else "Alice")
 
 
+def test_un_nom_avec_un_caractere_nul_est_refuse(
+    client_alice: TestClient, alice: User, db: Session
+) -> None:
+    # PostgreSQL ne sait pas stocker ce caractère : sans contrôle, c'est une erreur 500.
+    response = changer_nom(client_alice, "Al\x00ice")
+
+    assert response.status_code == 422
+    db.refresh(alice)
+    assert alice.display_name == "Alice"
+
+
 def test_ac_03_8_changer_le_nom_d_un_autre_est_refuse(
     client_alice: TestClient, alice: User, bob: User, db: Session
 ) -> None:
