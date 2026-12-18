@@ -284,3 +284,8 @@ Toutes les décisions ont été prises par Asmae pendant le cadrage.
   seuil n'est fixé.
 - Parmi les éléments hors périmètre, lesquels vont en V2 ? La récupération d'un mot de passe
   oublié et la vérification de l'email réduiraient les risques de la section 6.2.
+- Comment corriger l'inscription simultanée ? Si deux personnes demandent la même adresse au même
+  instant, l'inscription peut afficher une erreur interne au lieu de « Un compte existe déjà avec
+  cet email ». Ce défaut existe déjà ; il sera traité à part, hors de cette feature.
+- Faut-il traduire les messages d'erreur de longueur et de format ? Ils s'affichent en anglais, à
+  l'inscription comme sur la page « Mon compte ».
