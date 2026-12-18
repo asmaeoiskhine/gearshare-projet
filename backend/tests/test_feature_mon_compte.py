@@ -476,6 +476,106 @@ def test_ac_02_10_changer_l_email_d_un_autre_est_refuse(
     assert (alice.email, bob.email) == ("alice@esiee.fr", "bob@esiee.fr")
 
 
+# --- US-03 — Changer mon nom affiché ----------------------------------------------------
+
+
+def changer_nom(client: TestClient, nom: str):
+    return client.put("/auth/me/display-name", json={"display_name": nom})
+
+
+def test_ac_03_1_le_nouveau_nom_apparait_sur_l_annonce(
+    client: TestClient, client_alice: TestClient, alice: User, item_velo: Item, db: Session
+) -> None:
+    response = changer_nom(client_alice, "Alice B.")
+
+    assert response.status_code == 200
+    assert response.json()["display_name"] == "Alice B."
+    [annonce] = client.get("/items").json()
+    assert annonce["owner"]["display_name"] == "Alice B."
+    detail = client.get(f"/items/{item_velo.id}").json()
+    assert detail["owner"]["display_name"] == "Alice B."
+    db.refresh(alice)
+    assert alice.profile_updated_at is not None
+
+
+def test_ac_03_2_les_espaces_autour_du_nom_sont_retires(
+    client_bob: TestClient, bob: User, db: Session
+) -> None:
+    response = changer_nom(client_bob, "   Robert   ")
+
+    assert response.status_code == 200
+    db.refresh(bob)
+    assert bob.display_name == "Robert"
+
+
+def test_ac_03_3_deux_utilisateurs_peuvent_avoir_le_meme_nom(
+    client_bob: TestClient, alice: User, bob: User, db: Session
+) -> None:
+    response = changer_nom(client_bob, "Alice")
+
+    assert response.status_code == 200
+    db.refresh(bob)
+    assert bob.display_name == alice.display_name == "Alice"
+
+
+def test_ac_03_4_mon_nom_actuel_ne_change_rien(
+    client_alice: TestClient, alice: User, db: Session
+) -> None:
+    response = changer_nom(client_alice, "Alice")
+
+    assert response.status_code == 200
+    db.refresh(alice)
+    assert alice.display_name == "Alice"
+    assert alice.profile_updated_at is None  # pas une modification
+
+
+def test_ac_03_5_un_anonyme_ne_peut_pas_changer_de_nom(
+    client: TestClient, alice: User, db: Session
+) -> None:
+    response = changer_nom(client, "Pirate")
+
+    assert response.status_code == 401
+    db.refresh(alice)
+    assert alice.display_name == "Alice"
+
+
+@pytest.mark.parametrize("nom", ["", "     "], ids=["vide", "espaces"])
+def test_ac_03_6_nom_vide_ou_compose_d_espaces(
+    client_alice: TestClient, alice: User, db: Session, nom: str
+) -> None:
+    response = changer_nom(client_alice, nom)
+
+    assert response.status_code == 422
+    db.refresh(alice)
+    assert alice.display_name == "Alice"
+
+
+@pytest.mark.parametrize(("longueur", "code"), [(1, 422), (2, 200), (80, 200), (81, 422)])
+def test_ac_03_7_longueur_du_nom_sans_les_espaces_autour(
+    client_alice: TestClient, alice: User, db: Session, longueur: int, code: int
+) -> None:
+    nom = "n" * longueur
+
+    response = changer_nom(client_alice, f"   {nom}   ")
+
+    assert response.status_code == code
+    db.refresh(alice)
+    assert alice.display_name == (nom if code == 200 else "Alice")
+
+
+def test_ac_03_8_changer_le_nom_d_un_autre_est_refuse(
+    client_alice: TestClient, alice: User, bob: User, db: Session
+) -> None:
+    response = client_alice.put(
+        "/auth/me/display-name", json={"display_name": "Pirate", "user_id": bob.id}
+    )
+
+    assert response.status_code == 422
+    db.refresh(alice)
+    db.refresh(bob)
+    assert (alice.display_name, bob.display_name) == ("Alice", "Bob")
+
+
 # --- US-04 — Accéder à la page « Mon compte » -------------------------------------------
 
 
@@ -498,3 +598,43 @@ def test_ac_04_2_un_refus_donne_la_raison_sans_aucun_mot_de_passe(
     assert response.json()["detail"]
     for mot_de_passe in corps.values():
         assert mot_de_passe not in response.text
+
+
+def test_ac_04_1_me_donne_le_nom_et_l_email_a_jour(client_alice: TestClient, alice: User) -> None:
+    changer_nom(client_alice, "Alice B.")
+    client_alice.put("/auth/me/email", json=CHANGER_EMAIL)
+
+    response = client_alice.get("/auth/me")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": alice.id, "email": NOUVEL_EMAIL, "display_name": "Alice B.",
+    }
+
+
+def test_ac_04_3_un_anonyme_ne_lit_aucune_information_de_compte(client: TestClient) -> None:
+    response = client.get("/auth/me")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Identifiants invalides"}
+
+
+@pytest.mark.parametrize(
+    ("methode", "url", "corps"),
+    [
+        ("GET", "/auth/me", None),
+        ("PUT", "/auth/me/password", CHANGER_MDP),
+        ("PUT", "/auth/me/email", CHANGER_EMAIL),
+        ("PUT", "/auth/me/display-name", {"display_name": "Alice B."}),
+    ],
+)
+def test_ac_04_4_un_compte_disparu_est_traite_comme_non_connecte(
+    client_alice: TestClient, alice: User, db: Session, methode: str, url: str, corps: dict | None
+) -> None:
+    db.delete(alice)
+    db.flush()
+
+    response = client_alice.request(methode, url, json=corps)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Identifiants invalides"}

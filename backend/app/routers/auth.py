@@ -8,7 +8,14 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.user import User
 from app.repositories.user import UserRepository
-from app.schemas.user import EmailUpdate, PasswordUpdate, TokenRead, UserCreate, UserRead
+from app.schemas.user import (
+    DisplayNameUpdate,
+    EmailUpdate,
+    PasswordUpdate,
+    TokenRead,
+    UserCreate,
+    UserRead,
+)
 from app.services.auth import AuthService
 from app.services.compte import CompteService
 
@@ -79,3 +86,10 @@ def change_email(
     return service.changer_email(
         current_user, email=payload.email, mot_de_passe=payload.current_password
     )
+
+
+@router.put("/me/display-name", response_model=UserRead)
+def change_display_name(
+    payload: DisplayNameUpdate, current_user: CurrentUser, service: CompteServiceDep
+) -> User:
+    return service.changer_nom(current_user, nom=payload.display_name)

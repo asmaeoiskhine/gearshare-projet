@@ -28,6 +28,11 @@ class CompteService:
             raise EmailDejaUtilise("Un compte existe déjà avec cet email")
         return self.users.update(user, email=email)
 
+    def changer_nom(self, user: User, *, nom: str) -> User:
+        if nom == user.display_name:
+            return user  # rien à écrire, donc pas de date de modification
+        return self.users.update(user, display_name=nom)
+
     @staticmethod
     def _verifier_mot_de_passe(user: User, actuel: str) -> None:
         if not verify_password(actuel, user.password_hash):

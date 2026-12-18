@@ -1,4 +1,13 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from typing import Annotated
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 
 class UserCreate(BaseModel):
@@ -32,6 +41,15 @@ class EmailUpdate(BaseModel):
 
     email: EmailStr
     current_password: str = Field(min_length=1, max_length=128)
+
+
+class DisplayNameUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Les espaces autour sont retirés avant le contrôle de longueur.
+    display_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)
+    ]
 
 
 class UserRead(BaseModel):
