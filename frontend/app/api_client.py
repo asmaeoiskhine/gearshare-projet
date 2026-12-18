@@ -69,6 +69,25 @@ class ApiClient:
             json={"email": email, "password": password, "display_name": display_name},
         )
 
+    # --- mon compte -------------------------------------------------------
+
+    def get_me(self, token: str | None) -> dict[str, Any]:
+        return self._send("GET", "/auth/me", token=token)
+
+    def change_password(
+        self, token: str | None, current: str, new: str, confirmation: str
+    ) -> None:
+        self._send(
+            "PUT",
+            "/auth/me/password",
+            token=token,
+            json={
+                "current_password": current,
+                "new_password": new,
+                "new_password_confirmation": confirmation,
+            },
+        )
+
     # --- items -----------------------------------------------------------
 
     def list_items(self, limit: int = 20) -> list[dict[str, Any]]:

@@ -1,0 +1,65 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+from app.api_client import ApiError, api_client
+from app.auth import COOKIE_JETON, Token
+from app.templating import templates
+
+router = APIRouter()
+
+# Refus à afficher dans la page : mot de passe actuel erroné, conflit, saisie invalide.
+# Le reste (401, 503...) part au gestionnaire global.
+REFUS = (403, 409, 422)
+
+
+def render_compte(
+    request: Request,
+    token: str | None,
+    *,
+    status_code: int = 200,
+    formulaire: str | None = None,
+    erreurs: list[str] | None = None,
+) -> HTMLResponse:
+    """Affiche la page. `formulaire` dit au-dessus duquel afficher les erreurs.
+    Aucun mot de passe saisi ne doit être passé au template."""
+    return templates.TemplateResponse(
+        request,
+        "compte.html",
+        {"compte": api_client.get_me(token), "formulaire": formulaire, "erreurs": erreurs},
+        status_code=status_code,
+    )
+
+
+@router.get("/compte", response_class=HTMLResponse)
+def compte_page(request: Request, token: Token) -> HTMLResponse:
+    return render_compte(request, token)
+
+
+@router.post("/compte/mot-de-passe")
+def changer_mot_de_passe(
+    request: Request,
+    token: Token,
+    current_password: Annotated[str, Form()] = "",
+    new_password: Annotated[str, Form()] = "",
+    new_password_confirmation: Annotated[str, Form()] = "",
+) -> Response:
+    try:
+        api_client.change_password(
+            token, current_password, new_password, new_password_confirmation
+        )
+    except ApiError as exc:
+        if exc.status_code not in REFUS:
+            raise
+        return render_compte(
+            request,
+            token,
+            status_code=exc.status_code,
+            formulaire="mot-de-passe",
+            erreurs=exc.messages(),
+        )
+    # Le backend a coupé toutes les sessions, celle-ci comprise : il faut se reconnecter.
+    response = RedirectResponse("/connexion?mot_de_passe=ok", status_code=303)
+    response.delete_cookie(COOKIE_JETON)
+    return response

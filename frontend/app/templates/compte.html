@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Mon compte — GearShare{% endblock %}
+
+{# Les erreurs s'affichent au-dessus du formulaire concerné #}
+{% macro alertes(nom) %}
+  {% if erreurs and formulaire == nom %}
+    <div class="alerte alerte-erreur">
+      <ul>
+        {% for message in erreurs %}
+          <li>{{ message }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<h1>Mon compte</h1>
+
+<p><strong>Nom affiché :</strong> {{ compte.display_name }}</p>
+<p><strong>Email :</strong> {{ compte.email }}</p>
+
+<h2>Changer mon mot de passe</h2>
+{{ alertes("mot-de-passe") }}
+<form method="post" action="/compte/mot-de-passe">
+  <label for="mdp_actuel">Mot de passe actuel</label>
+  <input type="password" id="mdp_actuel" name="current_password"
+         autocomplete="current-password" maxlength="128" required>
+  <label for="mdp_nouveau">Nouveau mot de passe (12 caractères minimum)</label>
+  <input type="password" id="mdp_nouveau" name="new_password" autocomplete="new-password"
+         minlength="12" maxlength="128" required>
+  <label for="mdp_confirmation">Confirmer le nouveau mot de passe</label>
+  <input type="password" id="mdp_confirmation" name="new_password_confirmation"
+         autocomplete="new-password" minlength="12" maxlength="128" required>
+  <button type="submit">Changer le mot de passe</button>
+</form>
+<p>Vous devrez vous reconnecter sur tous vos appareils.</p>
+{% endblock %}
