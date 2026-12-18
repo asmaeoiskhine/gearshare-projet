@@ -21,13 +21,19 @@ def render_compte(
     status_code: int = 200,
     formulaire: str | None = None,
     erreurs: list[str] | None = None,
+    saisie: dict[str, str] | None = None,
 ) -> HTMLResponse:
     """Affiche la page. `formulaire` dit au-dessus duquel afficher les erreurs.
     Aucun mot de passe saisi ne doit être passé au template."""
     return templates.TemplateResponse(
         request,
         "compte.html",
-        {"compte": api_client.get_me(token), "formulaire": formulaire, "erreurs": erreurs},
+        {
+            "compte": api_client.get_me(token),
+            "formulaire": formulaire,
+            "erreurs": erreurs,
+            "saisie": saisie or {},
+        },
         status_code=status_code,
     )
 
@@ -63,3 +69,48 @@ def changer_mot_de_passe(
     response = RedirectResponse("/connexion?mot_de_passe=ok", status_code=303)
     response.delete_cookie(COOKIE_JETON)
     return response
+
+
+@router.post("/compte/email")
+def changer_email(
+    request: Request,
+    token: Token,
+    email: Annotated[str, Form()] = "",
+    current_password: Annotated[str, Form()] = "",
+) -> Response:
+    try:
+        api_client.change_email(token, email, current_password)
+    except ApiError as exc:
+        if exc.status_code not in REFUS:
+            raise
+        return render_compte(
+            request,
+            token,
+            status_code=exc.status_code,
+            formulaire="email",
+            erreurs=exc.messages(),
+            saisie={"email": email},  # jamais le mot de passe
+        )
+    return RedirectResponse("/compte?email=ok", status_code=303)
+
+
+@router.post("/compte/nom")
+def changer_nom(
+    request: Request,
+    token: Token,
+    display_name: Annotated[str, Form()] = "",
+) -> Response:
+    try:
+        api_client.change_display_name(token, display_name)
+    except ApiError as exc:
+        if exc.status_code not in REFUS:
+            raise
+        return render_compte(
+            request,
+            token,
+            status_code=exc.status_code,
+            formulaire="nom",
+            erreurs=exc.messages(),
+            saisie={"display_name": display_name},
+        )
+    return RedirectResponse("/compte?nom=ok", status_code=303)

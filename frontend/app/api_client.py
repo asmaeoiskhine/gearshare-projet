@@ -88,6 +88,19 @@ class ApiClient:
             },
         )
 
+    def change_email(self, token: str | None, email: str, current: str) -> dict[str, Any]:
+        return self._send(
+            "PUT",
+            "/auth/me/email",
+            token=token,
+            json={"email": email, "current_password": current},
+        )
+
+    def change_display_name(self, token: str | None, display_name: str) -> dict[str, Any]:
+        return self._send(
+            "PUT", "/auth/me/display-name", token=token, json={"display_name": display_name}
+        )
+
     # --- items -----------------------------------------------------------
 
     def list_items(self, limit: int = 20) -> list[dict[str, Any]]:
