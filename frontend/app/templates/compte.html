@@ -60,7 +60,8 @@
 {{ alertes("nom") }}
 <form method="post" action="/compte/nom">
   <label for="display_name">Nom affiché</label>
-  <input type="text" id="display_name" name="display_name" minlength="2" maxlength="80"
+  {# pas de maxlength : il compterait les espaces autour et couperait le nom sans prévenir #}
+  <input type="text" id="display_name" name="display_name" minlength="2"
          value="{{ saisie.display_name if saisie.display_name is defined else compte.display_name }}"
          required>
   <button type="submit">Changer le nom</button>
