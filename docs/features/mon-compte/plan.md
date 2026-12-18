@@ -452,10 +452,13 @@ rm -f "$J" "$J2" "$R"
 
 ### 6.3. Résultat de la recette
 
-Recette dans le navigateur faite par Asmae le 19/12/2026 : les 7 étapes de la section 6.2 sont OK
-(page Mon compte, mauvais mot de passe actuel, nom avec espaces, email de Bob en minuscules et en
+Recette dans le navigateur faite par Asmae le 19/12/2026 : les étapes 1 à 7 de la section 6.2 sont
+OK (page Mon compte, mauvais mot de passe actuel, nom avec espaces, email de Bob en minuscules et en
 majuscules, changement d'email, déconnexion des deux fenêtres, ancien et nouveau mot de passe).
 Aucun défaut d'affichage remarqué.
+
+Étape 8 (requête SQL de la métrique) lancée par Claude Code le 19/12/2026 : 1 utilisateur sur 2 a
+modifié son profil dans le mois (Alice), le résultat attendu.
 
 ## 7. Corrections après relecture
 
