@@ -1,7 +1,7 @@
 # Plan d'implémentation — Avis sur les prêts terminés
 
 **Fiche** : [fiche.md](fiche.md)
-**Statut** : livré (plan écrit et relu par l'agent ; relecture humaine à faire, voir la dernière section)
+**Statut** : validé 
 
 ## 1. Rappel du périmètre
 
