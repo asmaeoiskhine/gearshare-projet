@@ -44,7 +44,7 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return TokenRead(
-        access_token=create_access_token(user.id),
+        access_token=create_access_token(user.id, user.token_version),
         token_type="bearer",
         expires_in=settings.jwt_expire_minutes * 60,
     )

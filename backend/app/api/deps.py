@@ -51,17 +51,18 @@ def get_current_user(
     db: DbSession,
 ) -> User:
     """Le même 401 quelle que soit la cause : pas de jeton, jeton malformé,
-    signature fausse, jeton expiré, utilisateur disparu."""
+    signature fausse, jeton expiré, utilisateur disparu, session coupée."""
     if not token:
         raise CREDENTIALS_EXCEPTION
     try:
-        user_id = decode_access_token(token)
+        user_id, token_version = decode_access_token(token)
     except (jwt.PyJWTError, KeyError, ValueError):
         raise CREDENTIALS_EXCEPTION from None
 
     # On relit l'utilisateur en base : un compte supprimé ne doit plus passer.
     user = UserRepository(db).get(user_id)
-    if user is None:
+    # Version dépassée : le mot de passe a changé depuis, la session est coupée.
+    if user is None or user.token_version != token_version:
         raise CREDENTIALS_EXCEPTION
     return user
 
