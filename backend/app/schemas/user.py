@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
 class UserCreate(BaseModel):
@@ -9,6 +9,22 @@ class UserCreate(BaseModel):
     # max_length : une entrée sans borne peut être gonflée à volonté.
     password: str = Field(min_length=12, max_length=128)
     display_name: str = Field(min_length=2, max_length=80)
+
+
+class PasswordUpdate(BaseModel):
+    """Pas d'identifiant d'utilisateur : on ne change que son propre compte (jeton)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+    new_password_confirmation: str
+
+    @model_validator(mode="after")
+    def validate_confirmation(self) -> "PasswordUpdate":
+        if self.new_password != self.new_password_confirmation:
+            raise ValueError("Les deux saisies du nouveau mot de passe sont différentes")
+        return self
 
 
 class UserRead(BaseModel):

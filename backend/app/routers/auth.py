@@ -8,8 +8,9 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.user import User
 from app.repositories.user import UserRepository
-from app.schemas.user import TokenRead, UserCreate, UserRead
+from app.schemas.user import PasswordUpdate, TokenRead, UserCreate, UserRead
 from app.services.auth import AuthService
+from app.services.compte import CompteService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -19,6 +20,13 @@ def get_auth_service(db: DbSession) -> AuthService:
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_compte_service(db: DbSession) -> CompteService:
+    return CompteService(UserRepository(db))
+
+
+CompteServiceDep = Annotated[CompteService, Depends(get_compte_service)]
 
 
 @router.post("/register", response_model=UserRead, status_code=201)
@@ -53,3 +61,12 @@ def login(
 @router.get("/me", response_model=UserRead)
 def me(current_user: CurrentUser) -> User:
     return current_user
+
+
+@router.put("/me/password", status_code=204)
+def change_password(
+    payload: PasswordUpdate, current_user: CurrentUser, service: CompteServiceDep
+) -> None:
+    service.changer_mot_de_passe(
+        current_user, actuel=payload.current_password, nouveau=payload.new_password
+    )
