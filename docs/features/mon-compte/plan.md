@@ -449,3 +449,38 @@ rm -f "$J" "$J2" "$R"
 
    Seule la **dernière** modification est connue : la mesure vaut pour le mois écoulé. Pour suivre
    l'évolution, il faut la relever chaque mois.
+
+## 7. Corrections après relecture
+
+L'agent `relecteur` a relu la branche après l'étape 8. Il n'a trouvé aucun défaut bloquant, mais
+5 défauts, tous corrigés sur cette branche, avec un commit par correction. Deux points n'étaient
+pas prévus par les étapes du plan : le verrou (n° 1) et la modification de
+`backend/app/core/exceptions.py` (n° 5).
+
+| # | Défaut | Correction | Pourquoi |
+|---|---|---|---|
+| 1 | Une demande déjà en cours avec l'ancien mot de passe aboutissait après que le titulaire l'avait changé : un intrus pouvait prendre l'email, ou remplacer le nouveau mot de passe. | `UserRepository.verrouiller` relit le compte avec `SELECT ... FOR UPDATE` avant de vérifier le mot de passe actuel. La demande en retard est refusée (403). | Cela contredisait le but d'US-01 : reprendre le contrôle de son compte. |
+| 2 | Un nom contenant le caractère NUL donnait une erreur 500 : PostgreSQL ne sait pas le stocker. | `DisplayNameUpdate` le refuse (422). | Une saisie invalide doit être refusée proprement. L'inscription a la même faiblesse : hors périmètre, notée dans la fiche (section 9). |
+| 3 | Le test d'AC-02.2 serait resté vert si le changement d'email avait créé un nouveau compte. | Il vérifie aussi que l'identifiant du compte ne change pas. | Un test doit échouer quand on casse la règle qu'il protège. |
+| 4 | `maxlength="80"` comptait les espaces autour du nom : un nom valide, collé avec des espaces, pouvait être coupé sans message. | Attribut retiré du formulaire « nom ». | Le backend contrôle déjà la longueur, après avoir retiré les espaces (AC-03.7). |
+| 5 | Le commentaire d'`EmailDejaUtilise` ne parlait que de l'inscription. | Commentaire complété. | L'exception sert aussi au changement d'email. |
+
+**Vérification**
+
+- **N° 1** : deux tests, pour l'email et pour le mot de passe, sans thread et donc toujours dans le
+  même ordre. Ils ouvrent de vraies transactions sur la base de test, et échouaient avant la
+  correction :
+  - `test_une_demande_en_cours_avec_l_ancien_mot_de_passe_est_refusee` : l'intrus lit le compte, le
+    titulaire change son mot de passe, puis la demande de l'intrus continue ;
+  - `test_le_compte_est_verrouille_pendant_la_verification_du_mot_de_passe` : pendant la
+    vérification, une autre session ne peut pas prendre la ligne.
+- **N° 2** : `test_un_nom_avec_un_caractere_nul_est_refuse`, qui échouait avant la correction.
+- **N° 3** : en remplaçant le changement d'email par la création d'un nouveau compte, l'ancien test
+  passait et le nouveau échoue.
+- **N° 4** : la page ne contient plus l'attribut, et un nom de 80 caractères précédé d'espaces est
+  transmis en entier au backend. Pas de test automatique, comme pour le reste du frontend.
+
+```bash
+docker compose run --rm backend pytest -k "demande_en_cours or verrouille or caractere_nul or ac_02_2"
+docker compose run --rm backend pytest
+```
