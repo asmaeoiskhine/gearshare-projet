@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import hash_password
-from app.models import Item, User
+from app.models import Avis, Item, Reservation, User
 from app.repositories.user import UserRepository
 
 MDP_ALICE = "motdepasse-alice"
@@ -295,6 +295,185 @@ def test_changer_de_mot_de_passe_enregistre_la_date_de_modification(
 
     db.refresh(alice)
     assert alice.profile_updated_at is not None
+
+
+# --- US-02 — Changer mon email ----------------------------------------------------------
+
+NOUVEL_EMAIL = "alice.b@esiee.fr"
+CHANGER_EMAIL = {"email": NOUVEL_EMAIL, "current_password": MDP_ALICE}
+EMAIL_PRIS = {"detail": "Un compte existe déjà avec cet email"}
+
+
+def test_ac_02_1_connexion_avec_la_nouvelle_adresse_et_plus_avec_l_ancienne(
+    client: TestClient, client_alice: TestClient, alice: User, db: Session
+) -> None:
+    ancienne = alice.email
+
+    response = client_alice.put("/auth/me/email", json=CHANGER_EMAIL)
+
+    assert response.status_code == 200
+    assert response.json() == {"id": alice.id, "email": NOUVEL_EMAIL, "display_name": "Alice"}
+    assert login(client, NOUVEL_EMAIL, MDP_ALICE).status_code == 200
+    assert login(client, ancienne, MDP_ALICE).status_code == 401
+    db.refresh(alice)
+    assert alice.profile_updated_at is not None
+
+
+def test_ac_02_2_objets_reservations_et_avis_restent_rattaches(
+    client_alice: TestClient,
+    client_bob: TestClient,
+    alice: User,
+    bob: User,
+    item_velo: Item,
+    pret_termine: Reservation,
+    db: Session,
+) -> None:
+    # Alice prête le vélo ; Bob l'a emprunté et a laissé un avis.
+    avis = Avis(reservation_id=pret_termine.id, note=5)
+    db.add(avis)
+    db.flush()
+
+    alice_change = client_alice.put("/auth/me/email", json=CHANGER_EMAIL)
+    bob_change = client_bob.put(
+        "/auth/me/email", json={"email": "bob.b@esiee.fr", "current_password": MDP_BOB}
+    )
+
+    assert alice_change.status_code == bob_change.status_code == 200
+    for ligne in (item_velo, pret_termine, avis):
+        db.refresh(ligne)
+    assert item_velo.owner_id == alice.id
+    assert pret_termine.borrower_id == bob.id
+    assert avis.reservation_id == pret_termine.id
+
+
+def test_ac_02_3_les_deux_sessions_restent_ouvertes(client: TestClient, alice: User) -> None:
+    telephone = en_tete(client, alice.email, MDP_ALICE)
+    ordinateur = en_tete(client, alice.email, MDP_ALICE)
+
+    response = client.put("/auth/me/email", json=CHANGER_EMAIL, headers=telephone)
+
+    assert response.status_code == 200
+    for session in (telephone, ordinateur):
+        assert client.get("/auth/me", headers=session).json()["email"] == NOUVEL_EMAIL
+
+
+def test_ac_02_4_l_ancienne_adresse_redevient_libre(
+    client: TestClient, client_alice: TestClient, alice: User
+) -> None:
+    ancienne = alice.email
+    assert client_alice.put("/auth/me/email", json=CHANGER_EMAIL).status_code == 200
+
+    response = client.post(
+        "/auth/register",
+        json={"email": ancienne, "password": NOUVEAU, "display_name": "Autre Alice"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["id"] != alice.id
+
+
+def test_ac_02_5_un_anonyme_ne_peut_pas_changer_d_email(
+    client: TestClient, alice: User, db: Session
+) -> None:
+    response = client.put("/auth/me/email", json=CHANGER_EMAIL)
+
+    assert response.status_code == 401
+    db.refresh(alice)
+    assert alice.email == "alice@esiee.fr"
+
+
+@pytest.mark.parametrize(
+    ("corps", "code"),
+    [
+        ({"email": NOUVEL_EMAIL, "current_password": "mauvais-mot-de-passe"}, 403),
+        # adresse prise : sans le bon mot de passe, on ne l'apprend pas
+        ({"email": "bob@esiee.fr", "current_password": "mauvais-mot-de-passe"}, 403),
+        ({"email": NOUVEL_EMAIL, "current_password": ""}, 422),
+        ({"email": NOUVEL_EMAIL}, 422),
+    ],
+    ids=["errone", "errone-et-adresse-prise", "vide", "absent"],
+)
+def test_ac_02_6_mot_de_passe_actuel_errone_ou_absent(
+    client_alice: TestClient, alice: User, db: Session, corps: dict, code: int
+) -> None:
+    response = client_alice.put("/auth/me/email", json=corps)
+
+    assert response.status_code == code
+    if code == 403:
+        assert response.json() == {"detail": "Le mot de passe actuel est incorrect"}
+    db.refresh(alice)
+    assert alice.email == "alice@esiee.fr"
+    assert client_alice.get("/auth/me").status_code == 200  # toujours connectée
+
+
+@pytest.mark.parametrize("email", ["bob@esiee.fr", "BOB@Esiee.FR"])
+def test_ac_02_7_adresse_deja_prise(
+    client_alice: TestClient, alice: User, db: Session, email: str
+) -> None:
+    response = client_alice.put(
+        "/auth/me/email", json={"email": email, "current_password": MDP_ALICE}
+    )
+
+    assert response.status_code == 409
+    assert response.json() == EMAIL_PRIS
+    db.refresh(alice)
+    assert alice.email == "alice@esiee.fr"
+
+
+def test_ac_02_7_deux_demandes_simultanees_donnent_un_409_et_pas_une_500(
+    client_alice: TestClient, alice: User, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Simule une course : l'adresse est prise, mais la vérification du service ne le voit pas.
+    monkeypatch.setattr(UserRepository, "get_by_email", lambda self, email: None)
+
+    response = client_alice.put(
+        "/auth/me/email", json={"email": "bob@esiee.fr", "current_password": MDP_ALICE}
+    )
+
+    assert response.status_code == 409
+    assert response.json() == EMAIL_PRIS
+    db.refresh(alice)
+    assert alice.email == "alice@esiee.fr"
+    assert alice.profile_updated_at is None
+
+
+@pytest.mark.parametrize("email", ["", "pas-un-email", "alice@"])
+def test_ac_02_8_adresse_vide_ou_mal_formee(
+    client_alice: TestClient, alice: User, db: Session, email: str
+) -> None:
+    response = client_alice.put(
+        "/auth/me/email", json={"email": email, "current_password": MDP_ALICE}
+    )
+
+    assert response.status_code == 422
+    db.refresh(alice)
+    assert alice.email == "alice@esiee.fr"
+
+
+@pytest.mark.parametrize("email", ["alice@esiee.fr", "ALICE@Esiee.FR"])
+def test_ac_02_9_mon_adresse_actuelle_ne_change_rien(
+    client_alice: TestClient, alice: User, db: Session, email: str
+) -> None:
+    response = client_alice.put(
+        "/auth/me/email", json={"email": email, "current_password": MDP_ALICE}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "alice@esiee.fr"
+    db.refresh(alice)
+    assert alice.email == "alice@esiee.fr"
+    assert alice.profile_updated_at is None  # pas une modification
+
+
+def test_ac_02_10_changer_l_email_d_un_autre_est_refuse(
+    client_alice: TestClient, alice: User, bob: User, db: Session
+) -> None:
+    response = client_alice.put("/auth/me/email", json={**CHANGER_EMAIL, "user_id": bob.id})
+
+    assert response.status_code == 422
+    db.refresh(alice)
+    db.refresh(bob)
+    assert (alice.email, bob.email) == ("alice@esiee.fr", "bob@esiee.fr")
 
 
 # --- US-04 — Accéder à la page « Mon compte » -------------------------------------------

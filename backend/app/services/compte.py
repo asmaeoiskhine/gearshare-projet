@@ -1,4 +1,4 @@
-from app.core.exceptions import AccesRefuse, ConflitMetier
+from app.core.exceptions import AccesRefuse, ConflitMetier, EmailDejaUtilise
 from app.core.security import hash_password, verify_password
 from app.models.user import User
 from app.repositories.user import UserRepository
@@ -17,6 +17,16 @@ class CompteService:
                 "Le nouveau mot de passe doit être différent du mot de passe actuel"
             )
         self.users.update(user, couper_sessions=True, password_hash=hash_password(nouveau))
+
+    def changer_email(self, user: User, *, email: str, mot_de_passe: str) -> User:
+        # Le mot de passe d'abord : sans lui, on n'apprend pas si une adresse est prise.
+        self._verifier_mot_de_passe(user, mot_de_passe)
+        email = email.lower()
+        if email == user.email:
+            return user  # rien à écrire, donc pas de date de modification
+        if self.users.get_by_email(email):
+            raise EmailDejaUtilise("Un compte existe déjà avec cet email")
+        return self.users.update(user, email=email)
 
     @staticmethod
     def _verifier_mot_de_passe(user: User, actuel: str) -> None:

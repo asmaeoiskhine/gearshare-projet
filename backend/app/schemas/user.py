@@ -27,6 +27,13 @@ class PasswordUpdate(BaseModel):
         return self
 
 
+class EmailUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    current_password: str = Field(min_length=1, max_length=128)
+
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.user import User
 from app.repositories.user import UserRepository
-from app.schemas.user import PasswordUpdate, TokenRead, UserCreate, UserRead
+from app.schemas.user import EmailUpdate, PasswordUpdate, TokenRead, UserCreate, UserRead
 from app.services.auth import AuthService
 from app.services.compte import CompteService
 
@@ -69,4 +69,13 @@ def change_password(
 ) -> None:
     service.changer_mot_de_passe(
         current_user, actuel=payload.current_password, nouveau=payload.new_password
+    )
+
+
+@router.put("/me/email", response_model=UserRead)
+def change_email(
+    payload: EmailUpdate, current_user: CurrentUser, service: CompteServiceDep
+) -> User:
+    return service.changer_email(
+        current_user, email=payload.email, mot_de_passe=payload.current_password
     )
