@@ -21,7 +21,7 @@ Plateforme de prêt de matériel entre étudiants. Ce fichier sert à Claude Cod
 - `backend/app/api/deps.py` : `get_db` (une transaction par requête), `CurrentUser`
 - `backend/alembic/versions/` : les migrations ; `backend/tests/` : les tests
 - `frontend/app/api_client.py` : le seul fichier qui appelle le backend
-- `docs/features/<nom>/` : fiche et plan de chaque feature
+- `docs/features/<nom>/` : fiche et plan de chaque feature ; `docs/templates/` : les modèles
 
 ## Commandes
 
