@@ -450,6 +450,13 @@ rm -f "$J" "$J2" "$R"
    Seule la **dernière** modification est connue : la mesure vaut pour le mois écoulé. Pour suivre
    l'évolution, il faut la relever chaque mois.
 
+### 6.3. Résultat de la recette
+
+Recette dans le navigateur faite par Asmae le 19/12/2026 : les 7 étapes de la section 6.2 sont OK
+(page Mon compte, mauvais mot de passe actuel, nom avec espaces, email de Bob en minuscules et en
+majuscules, changement d'email, déconnexion des deux fenêtres, ancien et nouveau mot de passe).
+Aucun défaut d'affichage remarqué.
+
 ## 7. Corrections après relecture
 
 L'agent `relecteur` a relu la branche après l'étape 8. Il n'a trouvé aucun défaut bloquant, mais
