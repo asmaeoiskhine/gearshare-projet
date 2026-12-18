@@ -1,4 +1,14 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from typing import Annotated
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 
 class UserCreate(BaseModel):
@@ -9,6 +19,45 @@ class UserCreate(BaseModel):
     # max_length : une entrée sans borne peut être gonflée à volonté.
     password: str = Field(min_length=12, max_length=128)
     display_name: str = Field(min_length=2, max_length=80)
+
+
+class PasswordUpdate(BaseModel):
+    """Pas d'identifiant d'utilisateur : on ne change que son propre compte (jeton)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+    new_password_confirmation: str
+
+    @model_validator(mode="after")
+    def validate_confirmation(self) -> "PasswordUpdate":
+        if self.new_password != self.new_password_confirmation:
+            raise ValueError("Les deux saisies du nouveau mot de passe sont différentes")
+        return self
+
+
+class EmailUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    current_password: str = Field(min_length=1, max_length=128)
+
+
+class DisplayNameUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Les espaces autour sont retirés avant le contrôle de longueur.
+    display_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)
+    ]
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_sans_nul(cls, value: str) -> str:
+        if "\x00" in value:  # PostgreSQL ne sait pas le stocker dans un texte
+            raise ValueError("Le nom contient un caractère interdit")
+        return value
 
 
 class UserRead(BaseModel):

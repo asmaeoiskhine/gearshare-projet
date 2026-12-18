@@ -47,27 +47,28 @@ def verify_password(plain: str, stored: str) -> bool:
 # --- jetons JWT ------------------------------------------------------------------
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, token_version: int) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),  # la spécification exige une chaîne
+        "ver": token_version,  # comparée à celle de l'utilisateur : dépassée, session coupée
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=JWT_ALGORITHM)
 
 
-def decode_access_token(token: str) -> int:
-    """Renvoie l'identifiant de l'utilisateur.
+def decode_access_token(token: str) -> tuple[int, int]:
+    """Renvoie l'identifiant de l'utilisateur et la version du jeton.
 
     Lève jwt.PyJWTError si le jeton est invalide (signature, format, expiré :
-    `exp` est vérifié par jwt.decode), KeyError / ValueError si `sub` manque
-    ou n'est pas un entier.
+    `exp` est vérifié par jwt.decode), KeyError / ValueError si `sub` ou
+    `ver` manque ou n'est pas un entier.
     """
     payload = jwt.decode(
         token,
         settings.jwt_secret,
         algorithms=[JWT_ALGORITHM],  # liste explicite : pas d'"alg: none"
-        options={"require": ["exp", "iat", "sub"]},
+        options={"require": ["exp", "iat", "sub", "ver"]},
     )
-    return int(payload["sub"])
+    return int(payload["sub"]), int(payload["ver"])

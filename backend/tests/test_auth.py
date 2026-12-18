@@ -76,14 +76,15 @@ def test_connexion_valide_renvoie_un_jeton(client: TestClient, alice_inscrite: d
     assert corps["expires_in"] == settings.jwt_expire_minutes * 60
 
 
-def test_le_payload_du_jeton_ne_contient_que_sub_iat_exp(
+def test_le_payload_du_jeton_ne_contient_que_sub_ver_iat_exp(
     client: TestClient, alice_inscrite: dict
 ) -> None:
     jeton = login(client, ALICE["email"], ALICE["password"]).json()["access_token"]
 
     payload = jwt.decode(jeton, options={"verify_signature": False})  # lisible sans clé !
-    assert set(payload) == {"sub", "iat", "exp"}
+    assert set(payload) == {"sub", "ver", "iat", "exp"}
     assert payload["sub"] == str(alice_inscrite["id"])
+    assert payload["ver"] == 0
 
 
 @pytest.mark.parametrize(
@@ -124,7 +125,7 @@ def test_me_renvoie_l_utilisateur_connecte(client_alice: TestClient, alice: User
 
 def _jeton(sub: str, *, minutes: int = 5, secret: str | None = None) -> str:
     now = datetime.now(timezone.utc)
-    payload = {"sub": sub, "iat": now, "exp": now + timedelta(minutes=minutes)}
+    payload = {"sub": sub, "ver": 0, "iat": now, "exp": now + timedelta(minutes=minutes)}
     return jwt.encode(payload, secret or settings.jwt_secret, algorithm="HS256")
 
 
@@ -151,7 +152,9 @@ def test_me_renvoie_le_meme_401_quelle_que_soit_la_cause(
 
 
 def test_jeton_alg_none_refuse(client: TestClient, alice: User) -> None:
-    jeton = jwt.encode({"sub": str(alice.id), "exp": 9999999999, "iat": 0}, key=None, algorithm="none")
+    jeton = jwt.encode(
+        {"sub": str(alice.id), "ver": 0, "exp": 9999999999, "iat": 0}, key=None, algorithm="none"
+    )
 
     response = client.get("/auth/me", headers={"Authorization": f"Bearer {jeton}"})
 
@@ -161,7 +164,7 @@ def test_jeton_alg_none_refuse(client: TestClient, alice: User) -> None:
 def test_utilisateur_supprime_apres_emission_du_jeton_renvoie_401(
     client: TestClient, db: Session, carol: User
 ) -> None:
-    jeton = create_access_token(carol.id)
+    jeton = create_access_token(carol.id, carol.token_version)
     db.delete(carol)
     db.flush()
 
