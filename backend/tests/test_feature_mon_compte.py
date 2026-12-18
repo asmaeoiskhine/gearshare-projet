@@ -1,16 +1,20 @@
 """Feature « mon compte » : un test par critère d'acceptation, plus les prérequis."""
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
 
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import Engine, select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import hash_password
+from app.core.exceptions import AccesRefuse
+from app.core.security import hash_password, verify_password
 from app.models import Avis, Item, Reservation, User
 from app.repositories.user import UserRepository
+from app.services.compte import CompteService
 
 MDP_ALICE = "motdepasse-alice"
 MDP_BOB = "motdepasse-bob-1"
@@ -295,6 +299,90 @@ def test_changer_de_mot_de_passe_enregistre_la_date_de_modification(
 
     db.refresh(alice)
     assert alice.profile_updated_at is not None
+
+
+# --- demandes simultanées (relecture) ---------------------------------------------------
+#
+# Il faut deux vraies transactions, donc de vrais commits : la fixture `db` n'en fait pas.
+# Aucun thread : l'ordre des opérations est fixé, le résultat est toujours le même.
+
+
+@pytest.fixture
+def id_compte_commite(engine: Engine) -> Iterator[int]:
+    with Session(engine) as session:
+        user = User(
+            email="dora@esiee.fr",
+            display_name="Dora",
+            password_hash=hash_password(MDP_ALICE, iterations=1_000),
+        )
+        session.add(user)
+        session.commit()
+        user_id = user.id
+    yield user_id
+    with Session(engine) as session:
+        session.delete(session.get(User, user_id))
+        session.commit()
+
+
+DEMANDES_AVEC_ANCIEN_MDP = pytest.mark.parametrize(
+    "demande",
+    [
+        lambda service, user: service.changer_email(
+            user, email="intrus@esiee.fr", mot_de_passe=MDP_ALICE
+        ),
+        lambda service, user: service.changer_mot_de_passe(
+            user, actuel=MDP_ALICE, nouveau="motdepasse-intrus"
+        ),
+    ],
+    ids=["email", "mot-de-passe"],
+)
+
+
+@DEMANDES_AVEC_ANCIEN_MDP
+def test_une_demande_en_cours_avec_l_ancien_mot_de_passe_est_refusee(
+    engine: Engine, id_compte_commite: int, demande: Callable
+) -> None:
+    with Session(engine) as intrus, Session(engine) as titulaire:
+        lu_par_l_intrus = intrus.get(User, id_compte_commite)  # avant le changement
+        CompteService(UserRepository(titulaire)).changer_mot_de_passe(
+            titulaire.get(User, id_compte_commite), actuel=MDP_ALICE, nouveau=NOUVEAU
+        )
+        titulaire.commit()
+
+        with pytest.raises(AccesRefuse):
+            demande(CompteService(UserRepository(intrus)), lu_par_l_intrus)
+
+    with Session(engine) as session:
+        user = session.get(User, id_compte_commite)
+        assert user.email == "dora@esiee.fr"
+        assert verify_password(NOUVEAU, user.password_hash)
+
+
+@DEMANDES_AVEC_ANCIEN_MDP
+def test_le_compte_est_verrouille_pendant_la_verification_du_mot_de_passe(
+    engine: Engine, id_compte_commite: int, demande: Callable, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    verrouille = []
+
+    def verifier_et_tester_le_verrou(mot_de_passe: str, condensat: str) -> bool:
+        # Une autre session tente de prendre la ligne, sans attendre.
+        with Session(engine) as autre:
+            try:
+                autre.scalars(
+                    select(User).where(User.id == id_compte_commite).with_for_update(nowait=True)
+                ).one()
+                verrouille.append(False)
+            except OperationalError:
+                verrouille.append(True)
+        return verify_password(mot_de_passe, condensat)
+
+    monkeypatch.setattr("app.services.compte.verify_password", verifier_et_tester_le_verrou)
+
+    with Session(engine) as session:
+        demande(CompteService(UserRepository(session)), session.get(User, id_compte_commite))
+        session.rollback()
+
+    assert verrouille == [True]
 
 
 # --- US-02 — Changer mon email ----------------------------------------------------------

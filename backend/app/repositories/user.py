@@ -26,6 +26,11 @@ class UserRepository:
         self.db.refresh(user)
         return user
 
+    def verrouiller(self, user: User) -> None:
+        """Relit l'utilisateur (SELECT ... FOR UPDATE) et bloque les autres modifications
+        de son compte jusqu'à la fin de la transaction."""
+        self.db.refresh(user, with_for_update=True)
+
     def update(self, user: User, *, couper_sessions: bool = False, **valeurs: Any) -> User:
         # Les attributs changent DANS le savepoint : begin_nested() envoie d'abord les
         # modifications en attente, une erreur annulerait alors toute la transaction.

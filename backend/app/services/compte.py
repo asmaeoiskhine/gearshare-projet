@@ -33,7 +33,9 @@ class CompteService:
             return user  # rien à écrire, donc pas de date de modification
         return self.users.update(user, display_name=nom)
 
-    @staticmethod
-    def _verifier_mot_de_passe(user: User, actuel: str) -> None:
+    def _verifier_mot_de_passe(self, user: User, actuel: str) -> None:
+        # Verrouiller d'abord : sinon, une demande déjà en cours avec l'ancien mot de passe
+        # aboutirait après que le titulaire l'a changé.
+        self.users.verrouiller(user)
         if not verify_password(actuel, user.password_hash):
             raise AccesRefuse("Le mot de passe actuel est incorrect")
