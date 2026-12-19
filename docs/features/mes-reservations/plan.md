@@ -441,3 +441,29 @@ WHERE r.statut = 'terminee';
 - **R10.** Carol : ses deux pages sont vides.
 
 Les listes de plus de 100 éléments ne se vérifient pas à la main : elles sont testées automatiquement des deux côtés.
+
+## 7. Corrections après relecture
+
+Le 2026-12-19, l'agent relecteur a comparé toute la branche à `feature/mon-compte`. Il n'a trouvé
+aucun défaut bloquant, mais six points à corriger. Aucune correction ne change le comportement de
+l'application : le code était juste, ce sont les tests et la documentation qui étaient incomplets.
+
+| N° | Point trouvé | Correction | Pourquoi | Commit |
+|---|---|---|---|---|
+| 1 | Les boutons « Annuler » et « Clôturer le prêt » n'étaient testés que par leur libellé | AC-05.1 et AC-05.2 vérifient aussi l'adresse, le statut et l'objet envoyés. Nouveau test `test_le_statut_choisi_est_transmis_au_backend` | Avec deux statuts inversés, « Annuler » aurait clôturé le prêt sans qu'un test échoue | `47c614f` |
+| 2 | `get_aujourdhui` était toujours remplacée dans les tests | Nouveau test `test_aujourdhui_est_la_date_de_paris_pas_celle_du_serveur` | Avec la date du serveur (UTC), les statuts auraient un jour de retard entre minuit et 1 h ou 2 h à Paris | `47c614f` |
+| 3 | L'ordre à dates égales n'était pas testé | Nouveaux tests `test_reservations_aux_memes_dates_la_derniere_creee_d_abord` et `test_avis_au_meme_instant_le_dernier_cree_d_abord` | Annuler puis réserver les mêmes dates est courant : l'ordre doit rester stable | `47c614f` |
+| 4 | La fixture `aujourdhui` manquait dans `AGENTS.md` | Ajoutée à la liste des fixtures | Un test de statut écrit sans elle dépendrait de la date réelle | `1389379` |
+| 5 | Le tableau des droits de `test_autorisations.py` omettait les quatre nouvelles routes | Quatre lignes ajoutées, avec un renvoi vers leurs tests | Le tableau doit montrer qui a accès à quoi, sans oubli | `1389379` |
+| 6 | Un commentaire de `schemas/avis.py` était périmé, et deux espacements étaient à reprendre dans les tests | Commentaire et lignes vides corrigés | Il disait que le commentaire d'un avis n'est pas affiché, ce qui n'est plus vrai | `1389379` |
+
+**Vérification des points 1 à 3** : le code a été cassé volontairement, hors du dépôt, une
+modification à la fois. Avant la correction, tous les tests restaient verts pour les casses
+marquées d'un astérisque. Après, au moins un des tests ci-dessus échoue à chaque fois :
+
+- point 1 : statuts inversés (*), mauvais identifiant de réservation, statut mal transmis au backend ;
+- point 2 : date du serveur à la place de celle de Paris (*) ;
+- point 3 : second critère de tri retiré (*), essayé séparément pour les créneaux, les prêts, les
+  emprunts et les avis.
+
+**Tests après corrections** : 336 backend et 54 frontend, tous verts.
