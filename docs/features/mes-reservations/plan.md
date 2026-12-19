@@ -32,6 +32,7 @@ Décisions techniques prises en écrivant le plan :
   |---|---|---|
   | `GET /items/{id}/creneaux` | connecté | `id`, `date_debut`, `date_fin`, `statut`, `peut_annuler`, `peut_cloturer`, `peut_laisser_avis` |
   | `GET /items/{id}/avis` | public | `note`, `commentaire`, `date_avis` |
+  | `GET /items/{id}/actions` (étape 12) | connecté | `peut_reserver` |
   | `GET /reservations/prets` | connecté | une entrée par objet (`item` : `id`, `titre`), avec ses `prets` : `id`, dates, `statut`, `emprunteur` (nom affiché), `avis` (`note`, `commentaire`) ou `null` |
   | `GET /reservations/emprunts` | connecté | `id`, `item` (`id`, `titre`), `proprietaire` (nom affiché), dates, `statut`, `avis` ou `null` |
 
@@ -74,7 +75,7 @@ Décisions techniques prises en écrivant le plan :
 
 L'ordre va de la base vers le frontend, avec une exception voulue. La restriction de `GET /reservations` (étape 8) vient après le changement de la page d'un objet (étape 7). Avant cela, la page perdrait les créneaux des autres. Aucune étape ne dépend d'une étape suivante.
 
-La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la branche n'est fusionnée qu'une fois complète**, après l'étape 11 et la recette.
+La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la branche n'est fusionnée qu'une fois complète**, après l'étape 12 et la recette.
 
 ### Étape 1 : Prérequis, pouvoir tester l'affichage du frontend
 
@@ -353,6 +354,33 @@ La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la 
 
   Puis la recette de la section 6.
 
+### Étape 12 : Ne proposer la réservation que si elle est permise (ajoutée après la recette)
+
+- **Objectif** : le backend indique si l'utilisateur peut réserver l'objet, et la page n'affiche le formulaire que dans ce cas.
+- **Défaut trouvé** : la page montre le formulaire « Réserver » à tout le monde. Le propriétaire le remplit, puis le backend refuse. C'est pareil pour un objet indisponible.
+- **Fichiers touchés** :
+  - `backend/app/services/regles_reservation.py`, `backend/app/services/reservation.py`
+  - `backend/app/schemas/item.py`, `backend/app/routers/items.py`
+  - `backend/tests/test_feature_mes_reservations.py`, `backend/tests/test_autorisations.py` (tableau des droits)
+  - `frontend/app/api_client.py`, `frontend/app/routers/items.py`, `frontend/app/templates/items/detail.html`
+  - `frontend/tests/test_page_objet.py`
+- **Changements** :
+  - `verifier_reservation(item, user_id)` reprend les deux règles de `creer` qui ne dépendent pas des dates : pas son propre objet, puis objet disponible. `creer` l'appelle. Les messages et les codes ne changent pas. Le chevauchement reste dans `creer`, car il dépend des dates.
+  - Nouvelle route `GET /items/{id}/actions` (connecté) : `{"peut_reserver": true}` ou `false`, calculé avec `est_permis`. 401 sans jeton, 404 si l'objet n'existe pas. `GET /items/{id}` ne change pas : il est public et ne sait pas qui le demande.
+  - La page cache le titre « Réserver » et le formulaire si `peut_reserver` est faux. Les messages d'erreur restent **hors** de cette condition : si l'objet devient indisponible pendant la saisie, l'utilisateur doit voir pourquoi sa demande est refusée.
+  - Pour un visiteur, la page n'appelle pas cette route et ne change pas.
+- **Tests à écrire** :
+  - Backend : `test_ac_05_10_le_proprietaire_ne_peut_pas_reserver_son_objet` (Alice `false`, Bob et Carol `true`, puis réservation d'Alice refusée et rien en base), `test_ac_05_11_un_objet_indisponible_ne_peut_pas_etre_reserve`, `test_actions_d_un_objet_anonyme_401_et_inconnu_404`.
+  - Frontend : `test_ac_05_10_pas_de_formulaire_de_reservation_si_non_permis`, `test_ac_05_10_formulaire_de_reservation_si_permis`, `test_ac_05_11_objet_indisponible_sans_formulaire`, `test_le_refus_reste_affiche_sans_le_formulaire`, `test_un_visiteur_garde_le_formulaire_de_reservation`.
+  - La fixture `velo` du frontend répond aussi à `/items/7/actions`. Aucun test existant ne change de résultat attendu.
+- **Critères couverts** : AC-05.10, AC-05.11
+- **Vérification** : tous les tests, puis les nouveaux tests sur une copie cassée du code (règle du propriétaire retirée, condition de la page retirée).
+
+  ```bash
+  docker compose run --rm backend pytest
+  docker compose run --rm --no-deps frontend pytest
+  ```
+
 ## 4. Traçabilité critères → tests
 
 - **Backend** prouve les données et les refus. **Frontend** prouve le HTML rendu, avec un faux backend. Aucun des deux ne prouve l'ensemble : c'est le rôle de la **recette** (R1 à R10, section 6).
@@ -401,6 +429,8 @@ La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la 
 | AC-05.7 | `test_ac_05_7_un_second_avis_est_refuse...`, `test_ac_05_7_avis_plus_permis` | `test_ac_05_7_formulaire_retire` | R6 | 2, 3, 7 |
 | AC-05.8 | `test_ac_05_8_une_action_non_permise...` | – | R5 | 2 |
 | AC-05.9 | `test_ac_05_9_une_note_invalide...` | `test_ac_05_9_la_page_affiche_l_erreur_et_la_saisie` | R6 | 2, 7 |
+| AC-05.10 | `test_ac_05_10_le_proprietaire_ne_peut_pas...` | `test_ac_05_10_pas_de_formulaire_de_reservation...`, `test_ac_05_10_formulaire_de_reservation_si_permis` | R4 | 12 |
+| AC-05.11 | `test_ac_05_11_un_objet_indisponible...` | `test_ac_05_11_objet_indisponible_sans_formulaire` | – | 12 |
 | AC-06.1 | `test_ac_06_1_un_anonyme_lit...` | `test_ac_06_1_section_avis_pour_un_visiteur` | R7 | 4, 9 |
 | AC-06.2 | `test_ac_06_2_un_avis_public_ne_contient...` | `test_ac_06_2_ni_auteur_ni_dates_du_pret` (connecté ou non) | R7 | 4, 9 |
 | AC-06.3 | `test_ac_06_3_tous_les_avis...` | `test_ac_06_3_la_page_garde_l_ordre` | – | 4, 9 |
@@ -432,7 +462,7 @@ WHERE r.statut = 'terminee';
 - **R1.** Visiteur : pas de lien « Mes réservations ». Ouvrir les trois adresses directement : connexion, puis arrivée sur la page demandée. Connecté : le menu mène aux deux pages.
 - **R2.** Alice, avant tout prêt : messages « aucun prêt » et « aucun emprunt ». Elle publie trois objets.
 - **R3.** Bob réserve deux objets d'Alice : un créneau futur, un qui commence aujourd'hui, un qui finit aujourd'hui, et trois passés, dont un fini hier. Les statuts sont justes. Bob voit « Annuler », pas « Clôturer le prêt ».
-- **R4.** Alice voit les deux boutons, sans le nom de Bob. Elle annule le créneau futur et clôture deux prêts passés, pas celui fini hier. Les boutons de ces créneaux disparaissent, et elle ne voit aucun formulaire d'avis. Dans un second onglet ouvert avant la clôture, elle clique sur « Annuler » : « Cette réservation est déjà clôturée ou annulée. »
+- **R4.** Alice voit les deux boutons, sans le nom de Bob. Elle annule le créneau futur et clôture deux prêts passés, pas celui fini hier. Les boutons de ces créneaux disparaissent, et elle ne voit ni formulaire d'avis, ni formulaire pour réserver son propre objet. Dans un second onglet ouvert avant la clôture, elle clique sur « Annuler » : « Cette réservation est déjà clôturée ou annulée. »
 - **R5.** Carol ne voit ni bouton, ni nom, ni colonne « Avis ». Dans `http://localhost:8000/docs`, avec son compte, lire puis annuler une réservation de Bob : 403 à chaque fois.
 - **R6.** Bob voit le formulaire et la phrase sur l'avis public. Retirer `min` et `max` avec les outils du navigateur et envoyer 6 : erreur affichée, saisie conservée. Envoyer 4 avec le commentaire `<b>test</b>` : le formulaire disparaît pour ce prêt. Le renvoyer avec le bouton Précédent : refusé.
 - **R7.** Visiteur : note, commentaire affiché comme du texte et date, sans nom ni créneau. Un autre objet indique qu'il n'a pas encore d'avis.
