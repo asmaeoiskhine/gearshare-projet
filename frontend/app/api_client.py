@@ -143,6 +143,10 @@ class ApiClient:
 
     # --- avis (feature avis) ------------------------------------------------
 
+    def list_avis(self, item_id: int) -> list[dict[str, Any]]:
+        # Public : pas de jeton
+        return self._send("GET", f"/items/{item_id}/avis")
+
     def create_avis(
         self, token: str | None, reservation_id: int, note: int | str, commentaire: str | None
     ) -> dict[str, Any]:

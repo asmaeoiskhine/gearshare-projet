@@ -45,6 +45,7 @@ FORMULAIRE_AVIS = 'action="/reservations/1/avis"'
 @pytest.fixture(autouse=True)
 def velo(faux_backend: FauxBackend) -> None:
     faux_backend.repond("GET", "/items/7", VELO)
+    faux_backend.repond("GET", "/items/7/avis", [])
 
 
 def test_ac_04_8_un_visiteur_voit_l_objet_sans_creneau(
@@ -211,3 +212,92 @@ def test_ac_06_6_le_tableau_des_creneaux_n_a_pas_de_colonne_avis(
 
     assert "<th>Avis</th>" not in html
     assert lignes(html) == ["2026-09-01 2026-09-05 terminée"]
+
+
+def un_avis(note: int = 5, commentaire: str | None = "Parfait", jour: str = "2026-09-10", **champs: Any) -> dict[str, Any]:
+    return {"note": note, "commentaire": commentaire, "date_avis": jour, **champs}
+
+
+def section_avis(html: str) -> str:
+    """Le HTML entre le titre « Avis » et le titre « Réservations »."""
+    return html.split("<h2>Avis</h2>")[1].split("<h2>Réservations</h2>")[0]
+
+
+def test_ac_06_1_section_avis_pour_un_visiteur(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items/7/avis", [un_avis()])
+
+    response = visiteur.get("/items/7")
+
+    assert texte(section_avis(response.text)) == "5 / 5 — le 2026-09-10 Parfait"
+
+
+@pytest.mark.parametrize("qui", ["visiteur", "connecte"])
+def test_ac_06_2_ni_auteur_ni_dates_du_pret(
+    request: pytest.FixtureRequest, faux_backend: FauxBackend, qui: str
+) -> None:
+    faux_backend.repond("GET", "/items/7/creneaux", [])
+    # Même si le backend envoyait ces champs par erreur, la page ne les montre pas.
+    faux_backend.repond("GET", "/items/7/avis", [
+        un_avis(auteur="Bob", date_debut="2026-09-01", date_fin="2026-09-05")
+    ])
+
+    html = request.getfixturevalue(qui).get("/items/7").text
+
+    assert "Parfait" in html
+    for interdit in ["Bob", "2026-09-01", "2026-09-05"]:
+        assert interdit not in html
+
+
+def test_ac_06_3_la_page_garde_l_ordre(visiteur: TestClient, faux_backend: FauxBackend) -> None:
+    faux_backend.repond("GET", "/items/7/avis", [
+        un_avis(commentaire=f"avis-{i}-") for i in range(105, 0, -1)
+    ])
+
+    html = section_avis(visiteur.get("/items/7").text)
+
+    positions = [html.index(f"avis-{i}-") for i in range(105, 0, -1)]
+    assert positions == sorted(positions)
+
+
+def test_ac_06_4_note_et_date_seules(visiteur: TestClient, faux_backend: FauxBackend) -> None:
+    faux_backend.repond("GET", "/items/7/avis", [un_avis(3, None)])
+
+    assert texte(section_avis(visiteur.get("/items/7").text)) == "3 / 5 — le 2026-09-10"
+
+
+def test_ac_06_5_message_sans_avis(visiteur: TestClient) -> None:
+    html = visiteur.get("/items/7").text
+
+    assert texte(section_avis(html)) == "Cet objet n'a pas encore d'avis."
+
+
+def test_ac_06_7_la_page_demande_les_avis_de_cet_objet(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    visiteur.get("/items/7")
+
+    assert [c for c in faux_backend.chemins() if c.endswith("/avis")] == ["/items/7/avis"]
+
+
+def test_ac_06_8_le_html_d_un_commentaire_est_affiche_comme_du_texte(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items/7/avis", [un_avis(commentaire="<script>alert(1)</script>")])
+
+    html = visiteur.get("/items/7").text
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+
+
+def test_ac_06_9_un_objet_inconnu_affiche_une_page_introuvable(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items/8", {"detail": "Item 8 introuvable"}, status=404)
+
+    response = visiteur.get("/items/8")
+
+    assert response.status_code == 404
+    assert "Cette page n'existe pas ou plus." in texte(response.text)

@@ -34,6 +34,20 @@
   {% endif %}
 </p>
 
+<h2>Avis</h2>
+{% if avis %}
+  <ul>
+    {% for un_avis in avis %}
+      <li>
+        <strong>{{ un_avis.note }} / 5</strong> — le {{ un_avis.date_avis }}
+        {% if un_avis.commentaire %}<p>{{ un_avis.commentaire }}</p>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Cet objet n'a pas encore d'avis.</p>
+{% endif %}
+
 <h2>Réservations</h2>
 {% if creneaux is none %}
   <p><a href="/connexion?suivant=/items/{{ item.id }}">Connectez-vous</a> pour voir les réservations et réserver.</p>
