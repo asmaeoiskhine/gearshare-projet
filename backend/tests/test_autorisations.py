@@ -3,13 +3,20 @@
 | Action                              | Qui a le droit                                  |
 |-------------------------------------|-------------------------------------------------|
 | GET /items, GET /items/{id}         | tout le monde                                   |
+| GET /items/{id}/avis                | tout le monde (sans auteur ni réservation)      |
+| GET /items/{id}/creneaux            | connecté (sans emprunteur)                      |
 | POST /items                         | connecté ; propriétaire = l'utilisateur du jeton |
 | PUT, PATCH, DELETE /items/{id}      | le propriétaire seulement (sinon 403)           |
 | POST /reservations                  | connecté, sauf le propriétaire de l'objet (409) |
 | GET /reservations                   | connecté ; seulement celles qui le concernent   |
 | GET /reservations/{id}              | l'emprunteur ou le propriétaire (sinon 403)     |
+| GET /reservations/prets             | connecté ; seulement ses prêts                  |
+| GET /reservations/emprunts          | connecté ; seulement ses emprunts               |
 | PATCH /reservations/{id} (annuler)  | l'emprunteur ou le propriétaire (sinon 403)     |
 | GET /auth/me                        | connecté                                        |
+
+Les avis, les créneaux, les prêts et les emprunts sont testés dans
+test_feature_mes_reservations.py.
 
 Le vélo (`item_velo`) appartient à Alice ; Bob l'a réservé (`reservation_active`).
 """

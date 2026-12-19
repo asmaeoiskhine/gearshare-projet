@@ -578,7 +578,6 @@ def test_ac_05_7_avis_plus_permis_quand_il_est_deja_laisse(
     assert actions(client_bob, pret_termine.item_id) == permis()
 
 
-
 # --- US-05 — Ne voir que les actions qui me sont permises : les refus -------------------------
 
 
@@ -692,6 +691,7 @@ def test_ac_06_5_un_objet_sans_avis_renvoie_une_liste_vide(
     response = client.get(f"/items/{pret_termine.item_id}/avis")
 
     assert (response.status_code, response.json()) == (200, [])
+
 
 def test_ac_06_6_les_creneaux_n_indiquent_pas_l_avis(
     client_carol: TestClient, db: Session, pret_termine: Reservation

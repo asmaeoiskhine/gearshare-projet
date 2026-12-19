@@ -48,7 +48,7 @@ class AvisDuPretRead(BaseModel):
 
 class AvisResume(BaseModel):
     """L'avis tel qu'il apparaît dans une réservation : la note seulement.
-    Le commentaire n'est pas affiché pour l'instant."""
+    Le commentaire est dans `AvisPublicRead` et `AvisDuPretRead`."""
 
     model_config = ConfigDict(from_attributes=True)
 
