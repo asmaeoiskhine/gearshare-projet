@@ -20,6 +20,8 @@ ITERATIONS = 600_000
 SALT_BYTES = 16
 
 JWT_ALGORITHM = "HS256"
+# Tolérance sur les dates du jeton : l'horloge peut reculer un peu (vu sous WSL : 2 s).
+JWT_LEEWAY_SECONDS = 5
 
 
 # --- mots de passe ---------------------------------------------------------------
@@ -70,5 +72,6 @@ def decode_access_token(token: str) -> tuple[int, int]:
         settings.jwt_secret,
         algorithms=[JWT_ALGORITHM],  # liste explicite : pas d'"alg: none"
         options={"require": ["exp", "iat", "sub", "ver"]},
+        leeway=JWT_LEEWAY_SECONDS,  # vaut pour `iat` et pour `exp`
     )
     return int(payload["sub"]), int(payload["ver"])
