@@ -371,8 +371,8 @@ AC-06.9  Given un objet n'existe pas
   - la section « Avis » affiche aussi tous les avis : la liste peut devenir longue pour un
     objet très prêté ;
   - objet, propriétaire, emprunteur et avis sont affichés dans des listes : risque de N+1.
-- **Fusion** : `feature/mon-compte` n'est pas encore dans `main` et modifie aussi le frontend.
-  Les conflits seront réglés au moment du merge.
+- **Fusion** : la branche part de `feature/mon-compte`, qui sera fusionnée dans `main` avant elle.
+  Si `feature/mon-compte` change d'ici là, il faudra remettre cette branche à jour.
 
 ### 6.3. Taille estimée
 
