@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import JETON, FauxBackend, lignes, texte
 
+ACCUEIL = "/mes-reservations"
 PRETS = "/mes-reservations/prets"
 EMPRUNTS = "/mes-reservations/emprunts"
 VELO = {"id": 7, "titre": "Vélo de ville"}
@@ -52,6 +53,58 @@ def titres(html: str) -> list[str]:
 def verifier_lecture_seule(html: str) -> None:
     """Le seul formulaire de la page est celui de déconnexion, dans le menu."""
     assert re.findall(r'<form[^>]*action="([^"]*)"', html) == ["/deconnexion"]
+
+
+# --- US-01 — Accéder à mes réservations -----------------------------------------------------------
+
+
+def test_ac_01_1_le_menu_mene_aux_deux_pages(
+    connecte: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", [])
+    menu = connecte.get("/items").text.split("<nav>")[1].split("</nav>")[0]
+    assert f'<a href="{ACCUEIL}">Mes réservations</a>' in menu
+    assert '<a href="/compte">Mon compte</a>' in menu
+
+    accueil = connecte.get(ACCUEIL)
+
+    assert accueil.status_code == 200
+    contenu = accueil.text.split("<main>")[1]
+    assert re.findall(r'<a href="([^"]*)">([^<]*)</a>', contenu) == [
+        (PRETS, "Mes prêts"), (EMPRUNTS, "Mes emprunts"),
+    ]
+    assert "<h1>Mes prêts</h1>" in page_prets(connecte, faux_backend)
+    assert "<h1>Mes emprunts</h1>" in page_emprunts(connecte, faux_backend)
+
+
+def test_ac_01_2_le_lien_est_absent_pour_un_visiteur(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", [])
+
+    assert "Mes réservations" not in visiteur.get("/items").text
+
+
+@pytest.mark.parametrize("adresse", [ACCUEIL, PRETS, EMPRUNTS])
+def test_ac_01_3_la_connexion_ramene_a_la_page_demandee(
+    visiteur: TestClient, faux_backend: FauxBackend, adresse: str
+) -> None:
+    for chemin in ["/reservations/prets", "/reservations/emprunts"]:
+        faux_backend.repond("GET", chemin, {"detail": "Identifiants invalides"}, status=401)
+    faux_backend.repond("POST", "/auth/login", {"access_token": JETON, "expires_in": 900})
+
+    refus = visiteur.get(adresse)
+    assert refus.status_code == 303
+    assert refus.headers["location"].startswith("/connexion?")
+
+    page = visiteur.get(refus.headers["location"]).text
+    suivant = re.search(r'name="suivant" value="([^"]*)"', page).group(1)
+    connexion = visiteur.post(
+        "/connexion", data={"email": "bob@esiee.fr", "password": "x", "suivant": suivant}
+    )
+
+    assert connexion.status_code == 303
+    assert connexion.headers["location"] == adresse
 
 
 # --- US-02 — Mes prêts ----------------------------------------------------------------------------
