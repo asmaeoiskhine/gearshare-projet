@@ -10,7 +10,7 @@ Plateforme de prêt de matériel entre étudiants. Ce fichier sert à Claude Cod
 - Frontend : FastAPI + Jinja2, sans JavaScript, parle au backend uniquement par l'API REST
 - Docker Compose : `db`, `migrate` (applique les migrations puis s'arrête), `backend` (:8000),
   `frontend` (:8080)
-- Tests : pytest, sur la base `gearshare_test`
+- Tests : pytest. Backend : sur la base `gearshare_test`. Frontend : avec un faux backend
 
 ## Arborescence
 
@@ -21,6 +21,7 @@ Plateforme de prêt de matériel entre étudiants. Ce fichier sert à Claude Cod
 - `backend/app/api/deps.py` : `get_db` (une transaction par requête), `CurrentUser`
 - `backend/alembic/versions/` : les migrations ; `backend/tests/` : les tests
 - `frontend/app/api_client.py` : le seul fichier qui appelle le backend
+- `frontend/tests/` : les tests des pages (fixtures `faux_backend`, `visiteur`, `connecte`)
 - `docs/features/<nom>/` : fiche et plan de chaque feature ; `docs/templates/` : les modèles
 
 ## Commandes
@@ -28,7 +29,8 @@ Plateforme de prêt de matériel entre étudiants. Ce fichier sert à Claude Cod
 ```bash
 cp .env.example .env                       # puis mettre un vrai JWT_SECRET
 docker compose up --build                  # tout démarrer
-docker compose run --rm backend pytest     # tous les tests
+docker compose run --rm backend pytest     # tous les tests du backend
+docker compose run --rm --no-deps frontend pytest          # tous les tests du frontend
 docker compose run --rm backend pytest -k ac_02            # les tests d'un critère
 docker compose run --rm backend alembic revision --autogenerate -m "message"
 docker compose run --rm migrate            # appliquer les migrations
