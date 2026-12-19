@@ -662,10 +662,15 @@ def test_ac_05_11_un_objet_indisponible_ne_peut_pas_etre_reserve(
     assert client_alice.get(url).json() == {"peut_reserver": False}
     assert client_bob.get(url).json() == {"peut_reserver": False}
 
-    response = client_bob.post("/reservations", json={"item_id": item_velo.id, **CRENEAU_LIBRE})
+    demande = {"item_id": item_velo.id, **CRENEAU_LIBRE}
+    refus_bob = client_bob.post("/reservations", json=demande)
+    refus_alice = client_alice.post("/reservations", json=demande)
 
-    assert response.status_code == 409
-    assert response.json() == {"detail": "Ce matériel n'est pas disponible"}
+    assert refus_bob.status_code == 409
+    assert refus_bob.json() == {"detail": "Ce matériel n'est pas disponible"}
+    # Pour la propriétaire, c'est la première règle qui répond.
+    assert refus_alice.status_code == 409
+    assert refus_alice.json() == {"detail": "Vous ne pouvez pas réserver votre propre matériel"}
     assert db.query(Reservation).count() == 0
 
 

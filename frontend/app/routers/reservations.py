@@ -23,7 +23,7 @@ def reserver(
         api_client.create_reservation(token, item_id, date_debut, date_fin)
     except ApiError as exc:
         # 409 (créneau pris, objet indisponible) et 422 (dates invalides) :
-        # message sur le formulaire. Le reste part au gestionnaire global.
+        # message sur la page. Le reste part au gestionnaire global.
         if exc.status_code not in (409, 422):
             raise  # 404, 503... : le gestionnaire global s'en charge
         return render_detail(

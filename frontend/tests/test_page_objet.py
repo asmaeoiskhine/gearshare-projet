@@ -251,13 +251,17 @@ def test_le_refus_reste_affiche_sans_le_formulaire(
     )
 
     assert response.status_code == 409
-    assert refus in texte(response.text)
+    # Le titre reste juste au-dessus : le message ne peut pas être pris pour un refus d'avis.
+    assert f"Réserver {refus}" in texte(response.text)
     assert FORMULAIRE_RESERVATION not in response.text
 
 
+@pytest.mark.parametrize("disponible", [True, False])
 def test_un_visiteur_garde_le_formulaire_de_reservation(
-    visiteur: TestClient, faux_backend: FauxBackend
+    visiteur: TestClient, faux_backend: FauxBackend, disponible: bool
 ) -> None:
+    faux_backend.repond("GET", "/items/7", {**VELO, "disponible": disponible})
+
     html = visiteur.get("/items/7").text
 
     assert FORMULAIRE_RESERVATION in html

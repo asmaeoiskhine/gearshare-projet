@@ -112,9 +112,10 @@
   </form>
 {% endfor %}
 
-{% if peut_reserver %}<h2>Réserver</h2>{% endif %}
-{# Les erreurs restent hors de la condition : si l'objet devient indisponible pendant la
-   saisie, l'utilisateur doit voir pourquoi sa demande est refusée. #}
+{# Le titre et les erreurs restent affichés après un refus, même sans le formulaire : si
+   l'objet devient indisponible pendant la saisie, l'utilisateur doit voir pourquoi sa
+   demande est refusée, et que ce message concerne la réservation. #}
+{% if peut_reserver or erreurs %}<h2>Réserver</h2>{% endif %}
 {% if erreurs %}
   <div class="alerte alerte-erreur">
     <ul>
