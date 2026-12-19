@@ -2,12 +2,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
 
-from app.api.deps import CurrentUser, DbSession, get_current_user
+from app.api.deps import Aujourdhui, CurrentUser, DbSession, get_current_user
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
-from app.schemas.reservation import ReservationCreate, ReservationRead, ReservationStatutUpdate
-from app.services.reservation import ReservationService
+from app.schemas.reservation import (
+    PretsParItemRead,
+    ReservationCreate,
+    ReservationRead,
+    ReservationStatutUpdate,
+)
+from app.services.reservation import PretsParItem, ReservationService
 
 # Toutes les routes /reservations demandent d'être connecté.
 router = APIRouter(
@@ -43,6 +48,15 @@ def list_reservations(
     limit: int = Query(default=20, ge=1, le=100),
 ) -> list[Reservation]:
     return service.lister(item_id=item_id, skip=skip, limit=limit)
+
+
+# À déclarer AVANT /{reservation_id} : sinon FastAPI essaie de lire « prets » comme un
+# entier et répond 422.
+@router.get("/prets", response_model=list[PretsParItemRead])
+def mes_prets(
+    current_user: CurrentUser, aujourdhui: Aujourdhui, service: ReservationServiceDep
+) -> list[PretsParItem]:
+    return service.mes_prets(current_user_id=current_user.id, aujourdhui=aujourdhui)
 
 
 @router.get("/{reservation_id}", response_model=ReservationRead)

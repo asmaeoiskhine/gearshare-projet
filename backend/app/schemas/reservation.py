@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.avis import AvisResume
+from app.schemas.avis import AvisDuPretRead, AvisResume
 
 
 # Le statut vu par l'utilisateur, calculé avec la date du jour (services/regles_reservation.py).
@@ -53,6 +53,35 @@ class CreneauRead(BaseModel):
     peut_annuler: bool
     peut_cloturer: bool
     peut_laisser_avis: bool
+
+
+class ItemResume(BaseModel):
+    """L'objet d'un prêt : de quoi l'afficher et faire un lien vers sa page."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    titre: str
+
+
+class PretRead(BaseModel):
+    """Une fois où j'ai prêté un objet. De l'emprunteur, seulement le nom affiché."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    date_debut: date
+    date_fin: date
+    statut: StatutAffiche
+    emprunteur: str
+    avis: AvisDuPretRead | None
+
+
+class PretsParItemRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    item: ItemResume
+    prets: list[PretRead]
 
 
 class ReservationStatutUpdate(BaseModel):

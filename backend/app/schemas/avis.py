@@ -37,6 +37,15 @@ class AvisPublicRead(BaseModel):
     date_avis: date
 
 
+class AvisDuPretRead(BaseModel):
+    """L'avis complet dans « Mes prêts » et « Mes emprunts »."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    note: int
+    commentaire: str | None
+
+
 class AvisResume(BaseModel):
     """L'avis tel qu'il apparaît dans une réservation : la note seulement.
     Le commentaire n'est pas affiché pour l'instant."""

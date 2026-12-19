@@ -80,6 +80,142 @@ def permis(*, annuler: bool = False, cloturer: bool = False, avis: bool = False)
     return {"peut_annuler": annuler, "peut_cloturer": cloturer, "peut_laisser_avis": avis}
 
 
+# Une réservation par statut affiché, de la plus récente à la plus ancienne (JOUR = 3 septembre).
+CAS_STATUTS = [
+    (JOUR + timedelta(days=10), "active", "a_venir"),
+    (JOUR - timedelta(days=1), "active", "en_cours"),
+    (JOUR - timedelta(days=10), "active", "a_cloturer"),
+    (JOUR - timedelta(days=20), "terminee", "terminee"),
+    (JOUR - timedelta(days=30), "annulee", "annulee"),
+]
+
+
+# --- US-02 — Voir mes prêts --------------------------------------------------------------------
+
+
+def test_ac_02_1_chaque_objet_une_fois_avec_ses_reservations(
+    client_alice: TestClient, aujourdhui: date, db: Session,
+    item_velo: Item, alice: User, bob: User, carol: User,
+) -> None:
+    perceuse = nouvel_item(db, alice, "Perceuse")
+    velo_bob = reserver(db, item_velo, bob, date(2026, 9, 1))
+    perceuse_bob = reserver(db, perceuse, bob, date(2026, 8, 20), statut="terminee")
+    velo_carol = reserver(db, item_velo, carol, date(2026, 8, 10), statut="terminee")
+    perceuse_carol = reserver(db, perceuse, carol, date(2026, 8, 1), statut="annulee")
+
+    response = client_alice.get("/reservations/prets")
+
+    assert response.status_code == 200
+    groupes = response.json()
+    assert [(g["item"], [p["id"] for p in g["prets"]]) for g in groupes] == [
+        ({"id": item_velo.id, "titre": "Vélo de ville"}, [velo_bob.id, velo_carol.id]),
+        ({"id": perceuse.id, "titre": "Perceuse"}, [perceuse_bob.id, perceuse_carol.id]),
+    ]
+    assert groupes[0]["prets"][0] == {
+        "id": velo_bob.id, "date_debut": "2026-09-01", "date_fin": "2026-09-03",
+        "statut": "en_cours", "emprunteur": "Bob", "avis": None,
+    }
+
+
+def test_ac_02_2_tous_les_statuts_sont_renvoyes(
+    client_alice: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User
+) -> None:
+    for debut, statut, _ in CAS_STATUTS:
+        reserver(db, item_velo, bob, debut, statut=statut)
+
+    (groupe,) = client_alice.get("/reservations/prets").json()
+
+    assert [p["statut"] for p in groupe["prets"]] == [attendu for _, _, attendu in CAS_STATUTS]
+
+
+def test_ac_02_3_l_avis_avec_son_commentaire_ou_rien(
+    client_alice: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    noter(db, reserver(db, item_velo, bob, date(2026, 8, 20), statut="terminee"), 5, "Parfait")
+    noter(db, reserver(db, item_velo, bob, date(2026, 8, 10), statut="terminee"), 3)
+    reserver(db, item_velo, bob, date(2026, 8, 1), statut="terminee")
+
+    (groupe,) = client_alice.get("/reservations/prets").json()
+
+    assert [p["avis"] for p in groupe["prets"]] == [
+        {"note": 5, "commentaire": "Parfait"}, {"note": 3, "commentaire": None}, None,
+    ]
+
+
+def test_ac_02_4_un_objet_jamais_reserve_est_absent(
+    client_alice: TestClient, db: Session, reservation_active: Reservation, alice: User
+) -> None:
+    nouvel_item(db, alice, "Perceuse")
+
+    groupes = client_alice.get("/reservations/prets").json()
+
+    assert [g["item"]["titre"] for g in groupes] == ["Vélo de ville"]
+
+
+def test_ac_02_5_ordre_des_reservations_et_des_objets(
+    client_alice: TestClient, db: Session, item_velo: Item, alice: User, bob: User
+) -> None:
+    perceuse = nouvel_item(db, alice, "Perceuse")
+    # Créées dans le désordre ; la perceuse a le prêt le plus récent ET le plus ancien.
+    for item, debut in [
+        (item_velo, date(2026, 7, 1)), (perceuse, date(2026, 6, 1)),
+        (perceuse, date(2026, 9, 1)), (item_velo, date(2026, 8, 1)),
+    ]:
+        reserver(db, item, bob, debut)
+
+    groupes = client_alice.get("/reservations/prets").json()
+
+    assert [(g["item"]["titre"], [p["date_debut"] for p in g["prets"]]) for g in groupes] == [
+        ("Perceuse", ["2026-09-01", "2026-06-01"]),
+        ("Vélo de ville", ["2026-08-01", "2026-07-01"]),
+    ]
+
+
+def test_ac_02_6_sans_pret_la_liste_est_vide(client_alice: TestClient, item_velo: Item) -> None:
+    response = client_alice.get("/reservations/prets")
+
+    assert (response.status_code, response.json()) == (200, [])
+
+
+def test_ac_02_8_les_prets_des_autres_sont_absents(
+    client_bob: TestClient, client_carol: TestClient, reservation_active: Reservation
+) -> None:
+    # Alice prête à Bob : ce n'est un prêt ni pour Bob (c'est son emprunt) ni pour Carol.
+    assert client_bob.get("/reservations/prets").json() == []
+    assert client_carol.get("/reservations/prets").json() == []
+
+
+def test_ac_02_9_plus_de_100_prets_sans_coupure(
+    client_alice: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    for i in range(105):
+        reserver(db, item_velo, bob, date(2025, 1, 1) + timedelta(days=3 * i), statut="terminee")
+
+    response = client_alice.get("/reservations/prets")
+
+    assert response.status_code == 200
+    assert len(response.json()[0]["prets"]) == 105
+
+
+def test_mes_prets_anonyme_renvoie_401(client: TestClient, reservation_active: Reservation) -> None:
+    assert client.get("/reservations/prets").status_code == 401
+
+
+def test_mes_prets_sans_n_plus_1(client_alice: TestClient, db: Session, alice: User) -> None:
+    alice_id = alice.id
+
+    def ajouter(numeros: range) -> None:
+        for i in numeros:
+            objet = nouvel_item(db, db.get(User, alice_id), f"Objet {i}")
+            emprunteur = nouvel_utilisateur(db, f"Emprunteur{i}")
+            noter(db, reserver(db, objet, emprunteur, date(2026, 1, 1), statut="terminee"))
+
+    ajouter(range(2))
+    pour_2 = nombre_de_selects(db, client_alice, "/reservations/prets")
+    ajouter(range(2, 10))
+    assert nombre_de_selects(db, client_alice, "/reservations/prets") == pour_2
+
+
 # --- US-04 — Garder les réservations privées ---------------------------------------------------
 
 

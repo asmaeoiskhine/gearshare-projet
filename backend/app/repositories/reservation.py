@@ -3,6 +3,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.models.item import Item
 from app.models.reservation import Reservation
 
 
@@ -31,6 +32,21 @@ class ReservationRepository:
             # l'item et l'avis servent aux règles (qui peut faire quoi)
             .options(selectinload(Reservation.item), selectinload(Reservation.avis))
             .where(Reservation.item_id == item_id)
+            .order_by(Reservation.date_debut.desc(), Reservation.id.desc())
+        )
+        return list(self.db.scalars(stmt))
+
+    def list_prets(self, owner_id: int) -> list[Reservation]:
+        """Toutes les réservations des objets de ce propriétaire, les plus récentes en premier."""
+        stmt = (
+            select(Reservation)
+            .join(Item, Item.id == Reservation.item_id)
+            .options(
+                selectinload(Reservation.item),
+                selectinload(Reservation.borrower),
+                selectinload(Reservation.avis),
+            )
+            .where(Item.owner_id == owner_id)
             .order_by(Reservation.date_debut.desc(), Reservation.id.desc())
         )
         return list(self.db.scalars(stmt))

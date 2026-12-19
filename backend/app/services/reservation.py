@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from app.core.exceptions import ConflitMetier, RessourceIntrouvable
+from app.models.avis import Avis
+from app.models.item import Item
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
@@ -25,6 +27,24 @@ class Creneau:
     peut_annuler: bool
     peut_cloturer: bool
     peut_laisser_avis: bool
+
+
+@dataclass(frozen=True)
+class Pret:
+    """Une réservation vue par le propriétaire de l'objet."""
+
+    id: int
+    date_debut: date
+    date_fin: date
+    statut: str
+    emprunteur: str
+    avis: Avis | None
+
+
+@dataclass(frozen=True)
+class PretsParItem:
+    item: Item
+    prets: list[Pret]
 
 
 class ReservationService:
@@ -58,6 +78,24 @@ class ReservationService:
             )
             for r in self.reservations.list_creneaux(item_id)
         ]
+
+    def mes_prets(self, *, current_user_id: int, aujourdhui: date) -> list[PretsParItem]:
+        # Les réservations arrivent de la plus récente à la plus ancienne. Un dict garde
+        # l'ordre d'insertion : les objets sont donc classés par leur prêt le plus récent.
+        par_item: dict[int, PretsParItem] = {}
+        for r in self.reservations.list_prets(current_user_id):
+            groupe = par_item.setdefault(r.item_id, PretsParItem(item=r.item, prets=[]))
+            groupe.prets.append(
+                Pret(
+                    id=r.id,
+                    date_debut=r.date_debut,
+                    date_fin=r.date_fin,
+                    statut=statut_affiche(r, aujourdhui),
+                    emprunteur=r.borrower.display_name,
+                    avis=r.avis,
+                )
+            )
+        return list(par_item.values())
 
     def creer(self, *, item_id: int, borrower_id: int, debut: date, fin: date) -> Reservation:
         item = self.items.get(item_id)
