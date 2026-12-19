@@ -716,3 +716,36 @@ def test_ac_06_7_les_avis_d_un_autre_objet_n_apparaissent_pas(
 
 def test_ac_06_9_les_avis_d_un_objet_inconnu_renvoient_404(client: TestClient) -> None:
     assert client.get("/items/999999/avis").status_code == 404
+
+
+# --- À dates égales, le plus récemment créé d'abord (plan, section 2) ----------------------------
+
+
+def test_reservations_aux_memes_dates_la_derniere_creee_d_abord(
+    client_alice: TestClient, client_bob: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    # Bob annule un créneau puis réserve les mêmes dates, deux fois de suite.
+    statuts = ["annulee", "annulee", "active"]
+    ids = [reserver(db, item_velo, bob, date(2026, 9, 1), statut=s).id for s in statuts]
+    attendu = ids[::-1]
+
+    creneaux = client_bob.get(f"/items/{item_velo.id}/creneaux").json()
+    (groupe,) = client_alice.get("/reservations/prets").json()
+    emprunts = client_bob.get("/reservations/emprunts").json()
+
+    assert [c["id"] for c in creneaux] == attendu
+    assert [p["id"] for p in groupe["prets"]] == attendu
+    assert [e["id"] for e in emprunts] == attendu
+
+
+def test_avis_au_meme_instant_le_dernier_cree_d_abord(
+    client: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    instant = datetime(2026, 9, 10, 12, tzinfo=timezone.utc)
+    for i in range(3):
+        pret = reserver(db, item_velo, bob, date(2026, 8, 1 + 5 * i), statut="terminee")
+        noter(db, pret, 4, f"avis {i}", created_at=instant)
+
+    avis = client.get(f"/items/{item_velo.id}/avis").json()
+
+    assert [a["commentaire"] for a in avis] == ["avis 2", "avis 1", "avis 0"]

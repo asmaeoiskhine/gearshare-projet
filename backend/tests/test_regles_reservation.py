@@ -3,7 +3,8 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from app.core.horloge import date_a_paris
+from app.core import horloge
+from app.core.horloge import date_a_paris, get_aujourdhui
 from app.models import Reservation
 from app.services.regles_reservation import statut_affiche
 
@@ -42,3 +43,15 @@ def test_statut_affiche(statut: str, aujourdhui: date, attendu: str) -> None:
 )
 def test_date_a_paris(instant_utc: datetime, attendu: date) -> None:
     assert date_a_paris(instant_utc.replace(tzinfo=timezone.utc)) == attendu
+
+
+def test_aujourdhui_est_la_date_de_paris_pas_celle_du_serveur(monkeypatch: pytest.MonkeyPatch) -> None:
+    class HorlogeFixe(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            # 22 h 30 UTC le 14 juillet : il est déjà 0 h 30 le 15 à Paris
+            return datetime(2026, 7, 14, 22, 30, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(horloge, "datetime", HorlogeFixe)
+
+    assert get_aujourdhui() == date(2026, 7, 15)

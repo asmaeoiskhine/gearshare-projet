@@ -1,4 +1,6 @@
 """Page d'un objet : ce qu'elle affiche, avec un faux backend (voir conftest.py)."""
+import json
+import re
 from typing import Any
 
 import pytest
@@ -40,6 +42,20 @@ def page_avec(client: TestClient, faux_backend: FauxBackend, *creneaux: dict[str
 BOUTON_ANNULER = '<button type="submit">Annuler</button>'
 BOUTON_CLOTURER = '<button type="submit">Clôturer le prêt</button>'
 FORMULAIRE_AVIS = 'action="/reservations/1/avis"'
+
+
+def formulaires_statut(html: str) -> list[tuple[str, str, str, str]]:
+    """(bouton, adresse, statut envoyé, objet) de chaque formulaire qui change un statut.
+
+    Le libellé seul ne prouve rien : « Annuler » pourrait envoyer « terminee »."""
+    resultat = []
+    for adresse, contenu in re.findall(
+        r'<form method="post" action="(/reservations/\d+)">(.*?)</form>', html, re.S
+    ):
+        champs = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', contenu))
+        bouton = texte(re.search(r"<button.*?</button>", contenu, re.S).group())
+        resultat.append((bouton, adresse, champs["statut"], champs["item_id"]))
+    return resultat
 
 
 @pytest.fixture(autouse=True)
@@ -99,16 +115,24 @@ def test_ac_04_9_la_page_affiche_tous_les_creneaux_dans_l_ordre_recu(
 
 
 def test_ac_05_1_les_deux_boutons(connecte: TestClient, faux_backend: FauxBackend) -> None:
-    html = page_avec(connecte, faux_backend, creneau(annuler=True, cloturer=True))
+    # Deux créneaux : chaque bouton doit viser le sien.
+    html = page_avec(
+        connecte, faux_backend,
+        creneau(12, annuler=True, cloturer=True), creneau(34, annuler=True, cloturer=True),
+    )
 
-    assert BOUTON_ANNULER in html
-    assert BOUTON_CLOTURER in html
+    assert formulaires_statut(html) == [
+        ("Annuler", "/reservations/12", "annulee", "7"),
+        ("Clôturer le prêt", "/reservations/12", "terminee", "7"),
+        ("Annuler", "/reservations/34", "annulee", "7"),
+        ("Clôturer le prêt", "/reservations/34", "terminee", "7"),
+    ]
 
 
 def test_ac_05_2_annuler_sans_cloturer(connecte: TestClient, faux_backend: FauxBackend) -> None:
-    html = page_avec(connecte, faux_backend, creneau(annuler=True))
+    html = page_avec(connecte, faux_backend, creneau(12, annuler=True))
 
-    assert BOUTON_ANNULER in html
+    assert formulaires_statut(html) == [("Annuler", "/reservations/12", "annulee", "7")]
     assert BOUTON_CLOTURER not in html
 
 
@@ -184,6 +208,24 @@ def test_les_cinq_libelles_de_statut(connecte: TestClient, faux_backend: FauxBac
     assert [ligne.removeprefix("2026-09-01 2026-09-05 ") for ligne in lignes(html)] == [
         "à venir", "en cours", "à clôturer", "terminée", "annulée",
     ]
+
+
+@pytest.mark.parametrize(
+    ("statut", "message"),
+    [("annulee", "La réservation est annulée."), ("terminee", "Le prêt est clôturé.")],
+)
+def test_le_statut_choisi_est_transmis_au_backend(
+    connecte: TestClient, faux_backend: FauxBackend, statut: str, message: str
+) -> None:
+    faux_backend.repond("GET", "/items/7/creneaux", [])
+    faux_backend.repond("PATCH", "/reservations/12", {})
+
+    redirection = connecte.post("/reservations/12", data={"item_id": 7, "statut": statut})
+
+    (appel,) = faux_backend.appels
+    assert (appel.method, appel.url.path) == ("PATCH", "/reservations/12")
+    assert json.loads(appel.content) == {"statut": statut}
+    assert message in texte(connecte.get(redirection.headers["location"]).text)
 
 
 @pytest.mark.parametrize("statut", ["annulee", "terminee"])
