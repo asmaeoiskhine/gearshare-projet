@@ -7,12 +7,13 @@ from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
 from app.schemas.reservation import (
+    EmpruntRead,
     PretsParItemRead,
     ReservationCreate,
     ReservationRead,
     ReservationStatutUpdate,
 )
-from app.services.reservation import PretsParItem, ReservationService
+from app.services.reservation import Emprunt, PretsParItem, ReservationService
 
 # Toutes les routes /reservations demandent d'être connecté.
 router = APIRouter(
@@ -50,13 +51,20 @@ def list_reservations(
     return service.lister(item_id=item_id, skip=skip, limit=limit)
 
 
-# À déclarer AVANT /{reservation_id} : sinon FastAPI essaie de lire « prets » comme un
-# entier et répond 422.
+# /prets et /emprunts sont à déclarer AVANT /{reservation_id} : sinon FastAPI essaie de lire
+# « prets » comme un entier et répond 422.
 @router.get("/prets", response_model=list[PretsParItemRead])
 def mes_prets(
     current_user: CurrentUser, aujourdhui: Aujourdhui, service: ReservationServiceDep
 ) -> list[PretsParItem]:
     return service.mes_prets(current_user_id=current_user.id, aujourdhui=aujourdhui)
+
+
+@router.get("/emprunts", response_model=list[EmpruntRead])
+def mes_emprunts(
+    current_user: CurrentUser, aujourdhui: Aujourdhui, service: ReservationServiceDep
+) -> list[Emprunt]:
+    return service.mes_emprunts(current_user_id=current_user.id, aujourdhui=aujourdhui)
 
 
 @router.get("/{reservation_id}", response_model=ReservationRead)

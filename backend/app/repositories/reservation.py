@@ -51,6 +51,19 @@ class ReservationRepository:
         )
         return list(self.db.scalars(stmt))
 
+    def list_emprunts(self, borrower_id: int) -> list[Reservation]:
+        """Toutes les réservations de cet emprunteur, les plus récentes en premier."""
+        stmt = (
+            select(Reservation)
+            .options(
+                selectinload(Reservation.item).selectinload(Item.owner),
+                selectinload(Reservation.avis),
+            )
+            .where(Reservation.borrower_id == borrower_id)
+            .order_by(Reservation.date_debut.desc(), Reservation.id.desc())
+        )
+        return list(self.db.scalars(stmt))
+
     def find_chevauchements(self, item_id: int, debut: date, fin: date) -> list[Reservation]:
         """Réservations ACTIVES de l'item qui chevauchent [debut, fin).
 

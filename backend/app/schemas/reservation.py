@@ -84,6 +84,20 @@ class PretsParItemRead(BaseModel):
     prets: list[PretRead]
 
 
+class EmpruntRead(BaseModel):
+    """Une fois où j'ai emprunté un objet. Du propriétaire, seulement le nom affiché."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    item: ItemResume
+    proprietaire: str
+    date_debut: date
+    date_fin: date
+    statut: StatutAffiche
+    avis: AvisDuPretRead | None
+
+
 class ReservationStatutUpdate(BaseModel):
     """Corps de PATCH /reservations/{id} : annuler, ou clôturer le prêt (feature avis).
 

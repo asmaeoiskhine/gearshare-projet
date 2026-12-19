@@ -216,6 +216,136 @@ def test_mes_prets_sans_n_plus_1(client_alice: TestClient, db: Session, alice: U
     assert nombre_de_selects(db, client_alice, "/reservations/prets") == pour_2
 
 
+# --- US-03 — Voir mes emprunts -----------------------------------------------------------------
+
+
+def test_ac_03_1_objet_proprietaire_dates_et_statut(
+    client_bob: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User, carol: User
+) -> None:
+    tente = nouvel_item(db, carol, "Tente")
+    velo = reserver(db, item_velo, bob, date(2026, 9, 1))
+    camping = reserver(db, tente, bob, date(2026, 8, 1), statut="terminee")
+
+    response = client_bob.get("/reservations/emprunts")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": velo.id, "item": {"id": item_velo.id, "titre": "Vélo de ville"},
+            "proprietaire": "Alice", "date_debut": "2026-09-01", "date_fin": "2026-09-03",
+            "statut": "en_cours", "avis": None,
+        },
+        {
+            "id": camping.id, "item": {"id": tente.id, "titre": "Tente"},
+            "proprietaire": "Carol", "date_debut": "2026-08-01", "date_fin": "2026-08-03",
+            "statut": "terminee", "avis": None,
+        },
+    ]
+
+
+def test_ac_03_2_tous_les_statuts_sont_renvoyes(
+    client_bob: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User
+) -> None:
+    for debut, statut, _ in CAS_STATUTS:
+        reserver(db, item_velo, bob, debut, statut=statut)
+
+    emprunts = client_bob.get("/reservations/emprunts").json()
+
+    assert [e["statut"] for e in emprunts] == [attendu for _, _, attendu in CAS_STATUTS]
+
+
+def test_ac_03_3_debut_ou_fin_aujourd_hui_est_en_cours(
+    client_bob: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User
+) -> None:
+    reserver(db, item_velo, bob, aujourdhui)
+    reserver(db, item_velo, bob, aujourdhui - timedelta(days=2), jours=2)
+
+    emprunts = client_bob.get("/reservations/emprunts").json()
+
+    assert [e["statut"] for e in emprunts] == ["en_cours", "en_cours"]
+
+
+def test_ac_03_4_finie_hier_est_a_cloturer(
+    client_bob: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User
+) -> None:
+    reserver(db, item_velo, bob, aujourdhui - timedelta(days=3), jours=2)
+
+    (emprunt,) = client_bob.get("/reservations/emprunts").json()
+
+    assert emprunt["statut"] == "a_cloturer"
+
+
+def test_ac_03_5_mon_avis_avec_son_commentaire_ou_rien(
+    client_bob: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    noter(db, reserver(db, item_velo, bob, date(2026, 8, 20), statut="terminee"), 5, "Parfait")
+    noter(db, reserver(db, item_velo, bob, date(2026, 8, 10), statut="terminee"), 3)
+    reserver(db, item_velo, bob, date(2026, 8, 1), statut="terminee")
+
+    emprunts = client_bob.get("/reservations/emprunts").json()
+
+    assert [e["avis"] for e in emprunts] == [
+        {"note": 5, "commentaire": "Parfait"}, {"note": 3, "commentaire": None}, None,
+    ]
+
+
+def test_ac_03_6_de_la_plus_recente_a_la_plus_ancienne(
+    client_bob: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    for debut in [date(2026, 7, 1), date(2026, 9, 1), date(2026, 8, 1)]:
+        reserver(db, item_velo, bob, debut)
+
+    emprunts = client_bob.get("/reservations/emprunts").json()
+
+    assert [e["date_debut"] for e in emprunts] == ["2026-09-01", "2026-08-01", "2026-07-01"]
+
+
+def test_ac_03_7_sans_emprunt_la_liste_est_vide(client_bob: TestClient, item_velo: Item) -> None:
+    response = client_bob.get("/reservations/emprunts")
+
+    assert (response.status_code, response.json()) == (200, [])
+
+
+def test_ac_03_9_les_emprunts_des_autres_sont_absents(
+    client_alice: TestClient, client_carol: TestClient, reservation_active: Reservation
+) -> None:
+    # Bob emprunte le vélo : ce n'est un emprunt ni pour Alice (c'est son prêt) ni pour Carol.
+    assert client_alice.get("/reservations/emprunts").json() == []
+    assert client_carol.get("/reservations/emprunts").json() == []
+
+
+def test_ac_03_10_plus_de_100_emprunts_sans_coupure(
+    client_bob: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    for i in range(105):
+        reserver(db, item_velo, bob, date(2025, 1, 1) + timedelta(days=3 * i), statut="terminee")
+
+    response = client_bob.get("/reservations/emprunts")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 105
+
+
+def test_mes_emprunts_anonyme_renvoie_401(
+    client: TestClient, reservation_active: Reservation
+) -> None:
+    assert client.get("/reservations/emprunts").status_code == 401
+
+
+def test_mes_emprunts_sans_n_plus_1(client_bob: TestClient, db: Session, bob: User) -> None:
+    bob_id = bob.id
+
+    def ajouter(numeros: range) -> None:
+        for i in numeros:
+            objet = nouvel_item(db, nouvel_utilisateur(db, f"Preteur{i}"), f"Objet {i}")
+            noter(db, reserver(db, objet, db.get(User, bob_id), date(2026, 1, 1), statut="terminee"))
+
+    ajouter(range(2))
+    pour_2 = nombre_de_selects(db, client_bob, "/reservations/emprunts")
+    ajouter(range(2, 10))
+    assert nombre_de_selects(db, client_bob, "/reservations/emprunts") == pour_2
+
+
 # --- US-04 — Garder les réservations privées ---------------------------------------------------
 
 

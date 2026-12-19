@@ -47,6 +47,19 @@ class PretsParItem:
     prets: list[Pret]
 
 
+@dataclass(frozen=True)
+class Emprunt:
+    """Une réservation vue par l'emprunteur."""
+
+    id: int
+    item: Item
+    proprietaire: str
+    date_debut: date
+    date_fin: date
+    statut: str
+    avis: Avis | None
+
+
 class ReservationService:
     """Règles métier des réservations. Ne connaît ni HTTP ni SQL."""
 
@@ -96,6 +109,20 @@ class ReservationService:
                 )
             )
         return list(par_item.values())
+
+    def mes_emprunts(self, *, current_user_id: int, aujourdhui: date) -> list[Emprunt]:
+        return [
+            Emprunt(
+                id=r.id,
+                item=r.item,
+                proprietaire=r.item.owner.display_name,
+                date_debut=r.date_debut,
+                date_fin=r.date_fin,
+                statut=statut_affiche(r, aujourdhui),
+                avis=r.avis,
+            )
+            for r in self.reservations.list_emprunts(current_user_id)
+        ]
 
     def creer(self, *, item_id: int, borrower_id: int, debut: date, fin: date) -> Reservation:
         item = self.items.get(item_id)
