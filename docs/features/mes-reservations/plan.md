@@ -472,6 +472,14 @@ WHERE r.statut = 'terminee';
 
 Les listes de plus de 100 éléments ne se vérifient pas à la main : elles sont testées automatiquement des deux côtés.
 
+### Résultat de la recette
+
+Recette dans le navigateur faite par Asmae le 19/12/2026, avec Alice, Bob, Carol et un visiteur : R1 à R10 OK.
+
+Défaut trouvé pendant la recette : le formulaire "Réserver" s'affichait au propriétaire sur son propre objet (le backend refusait ensuite). Corrigé à l'étape 12, puis revérifié dans le navigateur par Asmae : objet disponible, objet indisponible et refus pendant la saisie OK.
+
+Remarques pour plus tard : le propriétaire peut clôturer un prêt qui n'a pas encore commencé (règle existante, inchangée), et la page d'un objet affiche deux fois l'absence d'avis (la ligne de la moyenne et la section "Avis").
+
 ## 7. Corrections après relecture
 
 Le 2026-12-19, l'agent relecteur a comparé toute la branche à `feature/mon-compte`. Il n'a trouvé
