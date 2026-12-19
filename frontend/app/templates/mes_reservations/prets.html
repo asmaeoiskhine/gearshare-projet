@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Mes prêts — GearShare{% endblock %}
+
+{% block content %}
+<h1>Mes prêts</h1>
+
+{% for groupe in groupes %}
+  <h2><a href="/items/{{ groupe.item.id }}">{{ groupe.item.titre }}</a></h2>
+  <table>
+    <thead>
+      <tr><th>Emprunteur</th><th>Du</th><th>Au</th><th>Statut</th><th>Avis</th></tr>
+    </thead>
+    <tbody>
+      {% for pret in groupe.prets %}
+        <tr>
+          <td>{{ pret.emprunteur }}</td>
+          <td>{{ pret.date_debut }}</td>
+          <td>{{ pret.date_fin }}</td>
+          <td>{{ LIBELLES_STATUT[pret.statut] }}</td>
+          <td>
+            {% if pret.avis %}
+              <strong>{{ pret.avis.note }} / 5</strong>
+              {% if pret.avis.commentaire %}<p>{{ pret.avis.commentaire }}</p>{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p>Vous n'avez encore aucun prêt.</p>
+{% endfor %}
+{% endblock %}

@@ -117,6 +117,12 @@ class ApiClient:
     def list_creneaux(self, token: str | None, item_id: int) -> list[dict[str, Any]]:
         return self._send("GET", f"/items/{item_id}/creneaux", token=token)
 
+    def list_prets(self, token: str | None) -> list[dict[str, Any]]:
+        return self._send("GET", "/reservations/prets", token=token)
+
+    def list_emprunts(self, token: str | None) -> list[dict[str, Any]]:
+        return self._send("GET", "/reservations/emprunts", token=token)
+
     def create_reservation(
         self, token: str | None, item_id: int, date_debut: date, date_fin: date
     ) -> dict[str, Any]:
