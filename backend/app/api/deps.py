@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import date
 from typing import Annotated
 
 import jwt
@@ -6,6 +7,7 @@ from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.core.horloge import get_aujourdhui
 from app.core.security import decode_access_token
 from app.db.session import SessionLocal
 from app.models.user import User
@@ -32,6 +34,7 @@ def get_db() -> Generator[Session, None, None]:
 
 
 DbSession = Annotated[Session, Depends(get_db)]
+Aujourdhui = Annotated[date, Depends(get_aujourdhui)]  # la date du jour à Paris
 
 
 # --- authentification (séance 5) -------------------------------------------------

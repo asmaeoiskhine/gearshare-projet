@@ -1,0 +1,44 @@
+"""Statut affiché et date du jour à Paris : des fonctions pures, testées sans base ni HTTP."""
+from datetime import date, datetime, timezone
+
+import pytest
+
+from app.core.horloge import date_a_paris
+from app.models import Reservation
+from app.services.regles_reservation import statut_affiche
+
+
+@pytest.mark.parametrize(
+    ("statut", "aujourdhui", "attendu"),
+    [
+        ("active", date(2026, 8, 31), "a_venir"),     # veille du début
+        ("active", date(2026, 9, 1), "en_cours"),     # jour du début
+        ("active", date(2026, 9, 5), "en_cours"),     # jour de la fin
+        ("active", date(2026, 9, 6), "a_cloturer"),   # lendemain de la fin
+        ("terminee", date(2026, 8, 31), "terminee"),
+        ("terminee", date(2026, 9, 3), "terminee"),
+        ("terminee", date(2026, 9, 6), "terminee"),
+        ("annulee", date(2026, 8, 31), "annulee"),
+        ("annulee", date(2026, 9, 3), "annulee"),
+        ("annulee", date(2026, 9, 6), "annulee"),
+    ],
+)
+def test_statut_affiche(statut: str, aujourdhui: date, attendu: str) -> None:
+    reservation = Reservation(
+        date_debut=date(2026, 9, 1), date_fin=date(2026, 9, 5), statut=statut
+    )
+
+    assert statut_affiche(reservation, aujourdhui) == attendu
+
+
+@pytest.mark.parametrize(
+    ("instant_utc", "attendu"),
+    [
+        (datetime(2026, 7, 14, 21, 59), date(2026, 7, 14)),  # été : 23 h 59 à Paris
+        (datetime(2026, 7, 14, 22, 0), date(2026, 7, 15)),   # été : minuit à Paris
+        (datetime(2026, 1, 14, 22, 59), date(2026, 1, 14)),  # hiver : 23 h 59 à Paris
+        (datetime(2026, 1, 14, 23, 0), date(2026, 1, 15)),   # hiver : minuit à Paris
+    ],
+)
+def test_date_a_paris(instant_utc: datetime, attendu: date) -> None:
+    assert date_a_paris(instant_utc.replace(tzinfo=timezone.utc)) == attendu
