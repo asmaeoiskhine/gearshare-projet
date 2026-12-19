@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,6 +22,19 @@ class AvisRead(BaseModel):
     note: int
     commentaire: str | None
     created_at: datetime
+
+
+class AvisPublicRead(BaseModel):
+    """Un avis sur la page d'un objet, visible par tout le monde.
+
+    Volontairement limité : ni auteur, ni réservation, ni dates du prêt. Les avis sont
+    publics, les réservations sont privées."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    note: int
+    commentaire: str | None
+    date_avis: date
 
 
 class AvisResume(BaseModel):

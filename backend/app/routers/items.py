@@ -5,9 +5,12 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from app.api.deps import Aujourdhui, CurrentUser, DbSession
 from app.models.item import Item
 from app.repositories.item import ItemRepository
+from app.routers.avis import AvisServiceDep
 from app.routers.reservations import ReservationServiceDep
+from app.schemas.avis import AvisPublicRead
 from app.schemas.item import ItemCreate, ItemRead, ItemReplace, ItemUpdate
 from app.schemas.reservation import CreneauRead
+from app.services.avis import AvisPublic
 from app.services.item import ItemService
 from app.services.reservation import Creneau
 
@@ -46,6 +49,12 @@ def list_creneaux(
     service: ReservationServiceDep,
 ) -> list[Creneau]:
     return service.creneaux(item_id, current_user_id=current_user.id, aujourdhui=aujourdhui)
+
+
+@router.get("/{item_id}/avis", response_model=list[AvisPublicRead])
+def list_avis(item_id: ItemId, service: AvisServiceDep) -> list[AvisPublic]:
+    # Pas de CurrentUser : les avis sont publics.
+    return service.lister_publics(item_id)
 
 
 @router.post("", response_model=ItemRead, status_code=201)

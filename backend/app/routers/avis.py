@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Path
 from app.api.deps import CurrentUser, DbSession
 from app.models.avis import Avis
 from app.repositories.avis import AvisRepository
+from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
 from app.schemas.avis import AvisCreate, AvisRead
 from app.services.avis import AvisService
@@ -14,7 +15,7 @@ router = APIRouter(prefix="/reservations/{reservation_id}/avis", tags=["avis"])
 
 
 def get_avis_service(db: DbSession) -> AvisService:
-    return AvisService(AvisRepository(db), ReservationRepository(db))
+    return AvisService(AvisRepository(db), ReservationRepository(db), ItemRepository(db))
 
 
 AvisServiceDep = Annotated[AvisService, Depends(get_avis_service)]

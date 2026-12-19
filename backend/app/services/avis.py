@@ -1,16 +1,41 @@
+from dataclasses import dataclass
+from datetime import date
+
 from app.core.exceptions import RessourceIntrouvable
+from app.core.horloge import date_a_paris
 from app.models.avis import Avis
 from app.repositories.avis import AvisRepository
+from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
 from app.services.regles_reservation import verifier_avis
+
+
+@dataclass(frozen=True)
+class AvisPublic:
+    """Un avis vu par tout le monde : sans auteur ni réservation."""
+
+    note: int
+    commentaire: str | None
+    date_avis: date
 
 
 class AvisService:
     """Règles métier des avis. Ne connaît ni HTTP ni SQL."""
 
-    def __init__(self, avis: AvisRepository, reservations: ReservationRepository) -> None:
+    def __init__(
+        self, avis: AvisRepository, reservations: ReservationRepository, items: ItemRepository
+    ) -> None:
         self.avis = avis
         self.reservations = reservations
+        self.items = items
+
+    def lister_publics(self, item_id: int) -> list[AvisPublic]:
+        if self.items.get(item_id) is None:
+            raise RessourceIntrouvable(f"Item {item_id} introuvable")
+        return [
+            AvisPublic(note=a.note, commentaire=a.commentaire, date_avis=date_a_paris(a.created_at))
+            for a in self.avis.list_by_item(item_id)
+        ]
 
     def laisser_avis(
         self, reservation_id: int, *, note: int, commentaire: str | None, current_user_id: int

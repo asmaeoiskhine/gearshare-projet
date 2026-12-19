@@ -3,7 +3,7 @@
 Ces tests prouvent les données et les refus de l'API. L'affichage est testé dans frontend/tests.
 Le vélo (`item_velo`) appartient à Alice ; Bob l'emprunte ; Carol n'est pas concernée.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -276,6 +276,61 @@ def test_ac_05_9_une_note_invalide_ne_cree_aucun_avis(
 # --- US-06 — Lire les avis d'un objet ----------------------------------------------------------
 
 
+def test_ac_06_1_un_anonyme_lit_note_commentaire_et_date(
+    client: TestClient, db: Session, pret_termine: Reservation
+) -> None:
+    # 22 h 30 UTC le 9 septembre : déjà le 10 à Paris (0 h 30)
+    noter(db, pret_termine, 5, "Parfait",
+          created_at=datetime(2026, 9, 9, 22, 30, tzinfo=timezone.utc))
+
+    response = client.get(f"/items/{pret_termine.item_id}/avis")
+
+    assert response.status_code == 200
+    assert response.json() == [{"note": 5, "commentaire": "Parfait", "date_avis": "2026-09-10"}]
+
+
+@pytest.mark.parametrize("qui", ["client", "client_alice", "client_bob", "client_carol"])
+def test_ac_06_2_un_avis_public_ne_contient_ni_auteur_ni_reservation(
+    request: pytest.FixtureRequest, db: Session, pret_termine: Reservation, qui: str
+) -> None:
+    noter(db, pret_termine)
+
+    (avis,) = request.getfixturevalue(qui).get(f"/items/{pret_termine.item_id}/avis").json()
+
+    assert set(avis) == {"note", "commentaire", "date_avis"}
+
+
+def test_ac_06_3_tous_les_avis_du_plus_recent_au_plus_ancien(
+    client: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    # L'avis le plus récent porte sur le prêt le plus ancien : c'est la date de l'avis qui compte.
+    for i in range(105):
+        pret = reserver(db, item_velo, bob, date(2026, 1, 1) - timedelta(days=3 * i), statut="terminee")
+        noter(db, pret, 4, f"avis {i}",
+              created_at=datetime(2026, 1, 10, 12, tzinfo=timezone.utc) + timedelta(days=i))
+
+    avis = client.get(f"/items/{item_velo.id}/avis").json()
+
+    assert [a["commentaire"] for a in avis] == [f"avis {i}" for i in reversed(range(105))]
+
+
+def test_ac_06_4_un_avis_sans_commentaire(
+    client: TestClient, db: Session, pret_termine: Reservation
+) -> None:
+    noter(db, pret_termine, 3, None, created_at=datetime(2026, 9, 10, 12, tzinfo=timezone.utc))
+
+    assert client.get(f"/items/{pret_termine.item_id}/avis").json() == [
+        {"note": 3, "commentaire": None, "date_avis": "2026-09-10"}
+    ]
+
+
+def test_ac_06_5_un_objet_sans_avis_renvoie_une_liste_vide(
+    client: TestClient, pret_termine: Reservation
+) -> None:
+    response = client.get(f"/items/{pret_termine.item_id}/avis")
+
+    assert (response.status_code, response.json()) == (200, [])
+
 def test_ac_06_6_les_creneaux_n_indiquent_pas_l_avis(
     client_carol: TestClient, db: Session, pret_termine: Reservation
 ) -> None:
@@ -286,3 +341,16 @@ def test_ac_06_6_les_creneaux_n_indiquent_pas_l_avis(
 
     # Rien ne change pour un tiers : il ne peut pas savoir quel créneau a été noté.
     assert client_carol.get(url).json() == sans_avis
+
+
+def test_ac_06_7_les_avis_d_un_autre_objet_n_apparaissent_pas(
+    client: TestClient, db: Session, pret_termine: Reservation, alice: User
+) -> None:
+    noter(db, pret_termine, 5, "Super vélo")
+    perceuse = nouvel_item(db, alice, "Perceuse")
+
+    assert client.get(f"/items/{perceuse.id}/avis").json() == []
+
+
+def test_ac_06_9_les_avis_d_un_objet_inconnu_renvoient_404(client: TestClient) -> None:
+    assert client.get("/items/999999/avis").status_code == 404
