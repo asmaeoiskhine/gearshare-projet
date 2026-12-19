@@ -267,9 +267,11 @@ AC-05.7  Given un prêt terminé dont je suis l'emprunteur, avec un avis
          Then  le formulaire n'est plus proposé pour ce prêt ; si je tente quand même
                un second avis, il est refusé et le premier est inchangé
 
-AC-05.8  Given je n'ai pas le droit de faire une action, et elle ne m'est pas proposée
+AC-05.8  Given je n'ai pas le droit d'annuler, de clôturer ou de laisser un avis,
+         et l'action ne m'est pas proposée
          When  je la tente quand même, sans passer par la page
          Then  elle est refusée faute de droits, et rien ne change
+               (pour la réservation, voir AC-05.10 et AC-05.11)
 
 AC-05.9  Given un prêt terminé sans avis, dont je suis l'emprunteur
          When  j'envoie une note invalide (0, 6 ou 3,5)
@@ -362,9 +364,9 @@ AC-06.9  Given un objet n'existe pas
 | Couche | Impact |
 |---|---|
 | Base de données (tables, contraintes, migration) | Aucune migration prévue. Les statuts stockés restent `active`, `annulee` et `terminee` ; « à venir », « en cours » et « à clôturer » se déduisent des dates. |
-| Modèle métier (règles, où elles sont vérifiées) | `ReservationService` : lecture limitée à l'emprunteur et au propriétaire, listes « mes prêts » et « mes emprunts ». Lecture publique des avis d'un objet. Calcul du statut affiché (date du jour à Paris) et des actions permises (annuler, clôturer, laisser un avis). Règles d'annulation, de clôture et d'avis inchangées. |
-| API (routes, codes de statut) | `GET /reservations` et `GET /reservations/{id}` limités aux personnes concernées (403 sur le détail). Nouvelle lecture séparée des créneaux d'un objet : sans emprunteur, avec le statut affiché et les actions permises, les plus récents en premier. Nouvelles lectures des prêts, des emprunts et des avis publics. Le contrat change : la page d'un objet lit les réservations des autres et devra être adaptée. Les tests existants, eux, ne lisent que des réservations qui concernent l'utilisateur connecté : aucun ne couvre la fuite, et `test_autorisations.py` sera à compléter. |
-| Autorisation (qui a le droit de quoi) | Détail d'une réservation : emprunteur et propriétaire. Créneaux sans identité : tout utilisateur connecté. Avis sans auteur : tout le monde. L'identité vient toujours du jeton. |
+| Modèle métier (règles, où elles sont vérifiées) | `ReservationService` : lecture limitée à l'emprunteur et au propriétaire, listes « mes prêts » et « mes emprunts ». Lecture publique des avis d'un objet. Calcul du statut affiché (date du jour à Paris) et des actions permises (réserver, annuler, clôturer, laisser un avis). Règles de réservation, d'annulation, de clôture et d'avis inchangées. |
+| API (routes, codes de statut) | `GET /reservations` et `GET /reservations/{id}` limités aux personnes concernées (403 sur le détail). Nouvelle lecture séparée des créneaux d'un objet : sans emprunteur, avec le statut affiché et les actions permises, les plus récents en premier. Nouvelles lectures des prêts, des emprunts, des avis publics et de l'action permise sur un objet (le réserver ou non). Le contrat change : la page d'un objet lit les réservations des autres et devra être adaptée. Les tests existants, eux, ne lisent que des réservations qui concernent l'utilisateur connecté : aucun ne couvre la fuite, et `test_autorisations.py` sera à compléter. |
+| Autorisation (qui a le droit de quoi) | Détail d'une réservation : emprunteur et propriétaire. Créneaux sans identité et action permise sur un objet : tout utilisateur connecté. Avis sans auteur : tout le monde. L'identité vient toujours du jeton. |
 | Frontend (écrans, formulaires) | Lien dans le menu, page « Mes réservations » et ses deux sous-pages. Page d'un objet : section « Avis », colonne « Avis » retirée, nouveaux libellés de statut, boutons, formulaire d'avis et formulaire de réservation selon les droits, phrase sur l'avis public. |
 | Prérequis absents de l'existant | Aucune lecture ne renvoie le **commentaire** d'un avis (`AvisResume` ne contient que la note). Aucune route publique ne liste les avis. Aucune route ne liste les réservations d'un utilisateur. `ReservationRead` ne contient ni l'objet ni les noms. Aucune réponse n'indique les actions permises à l'utilisateur, et le frontend ne sait pas qui est connecté. La page d'un objet ne charge que ses 100 réservations les plus anciennes : à corriger ici. |
 
@@ -418,7 +420,7 @@ revoir.
 | Comment la page d'un objet sait-elle quelles actions proposer ? | Le backend indique les actions permises | Le frontend compare avec l'utilisateur connecté | **A** : les règles restent à un seul endroit. |
 | Qui calcule « à venir », « en cours » et « à clôturer » ? | Le backend | Le frontend | **A** : on peut tester le calcul avec pytest. |
 | À qui proposer le formulaire de réservation ? | Seulement si le backend indique que c'est permis : pas au propriétaire, ni pour un objet indisponible | À tout le monde, et le backend refuse ensuite | **A** : même règle que pour les boutons. Défaut trouvé pendant la recette. |
-| Et pour un visiteur non connecté ? | Garder le formulaire | Le cacher | **A** : comme aujourd'hui, s'il l'envoie, il arrive sur la page de connexion. |
+| Et pour un visiteur non connecté ? | Garder le formulaire, même si l'objet est indisponible | Le cacher | **A** : comme aujourd'hui, s'il l'envoie, il arrive sur la page de connexion. |
 | Quel jour est « aujourd'hui » ? | Heure de Paris | Heure du serveur | **A** : c'est l'heure des utilisateurs ; avec celle du serveur, le statut pourrait changer avec une ou deux heures de retard. |
 | D'où viennent les créneaux d'un objet ? | Une lecture séparée, sans emprunteur | La liste actuelle, filtrée par objet | **A** : la frontière entre public et privé est nette, le risque de fuite est plus faible. |
 | Que faire de la limite des 100 réservations sur la page d'un objet ? | La corriger ici, les plus récentes en premier | La laisser en limite connue | **A** : aujourd'hui, ce sont les créneaux les plus récents qui manquent, donc les plus utiles pour choisir des dates. |

@@ -40,7 +40,7 @@ Décisions techniques prises en écrivant le plan :
 - **Pages du frontend** : `/mes-reservations`, `/mes-reservations/prets`, `/mes-reservations/emprunts`.
 - **Statuts** : l'API renvoie les codes `a_venir`, `en_cours`, `a_cloturer`, `terminee`, `annulee`. Les libellés français sont dans un seul dictionnaire, `frontend/app/templating.py`.
 - **`ReservationRead` ne change pas** : il garde le statut stocké (`active`, etc.) et `borrower_id`. Ce schéma n'est renvoyé qu'aux personnes concernées, et plus aucune page n'affichera `GET /reservations`.
-- **Règles écrites une seule fois** : `verifier_annulation`, `verifier_cloture` et `verifier_avis` lèvent `AccesRefuse` puis `ConflitMetier`, dans l'ordre actuel. Les actions les appellent. Les booléens `peut_...` s'obtiennent en appelant les mêmes fonctions et en interceptant `DomainError`.
+- **Règles écrites une seule fois** : `verifier_annulation`, `verifier_cloture` et `verifier_avis` lèvent `AccesRefuse` puis `ConflitMetier`, dans l'ordre actuel. `verifier_reservation` (étape 12) suit le même principe, mais ne lève que `ConflitMetier` : réserver son propre objet a toujours été un conflit (409), pas un manque de droits. Les actions les appellent. Les booléens `peut_...` s'obtiennent en appelant les mêmes fonctions et en interceptant `DomainError`.
 - **Date du jour** : `date_a_paris(instant)` est une fonction pure. `get_aujourdhui()`, sans paramètre, est une dépendance FastAPI. Les services reçoivent `aujourdhui: date`. Les tests la remplacent avec `dependency_overrides`, comme `get_db`.
 - **Fuseau** : `zoneinfo`, dans la bibliothèque standard. Vérifié le 2026-12-19 dans le conteneur
   du backend : `Europe/Paris` est disponible, aucune dépendance à ajouter. L'étape 2 garde ce
@@ -367,7 +367,7 @@ La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la 
 - **Changements** :
   - `verifier_reservation(item, user_id)` reprend les deux règles de `creer` qui ne dépendent pas des dates : pas son propre objet, puis objet disponible. `creer` l'appelle. Les messages et les codes ne changent pas. Le chevauchement reste dans `creer`, car il dépend des dates.
   - Nouvelle route `GET /items/{id}/actions` (connecté) : `{"peut_reserver": true}` ou `false`, calculé avec `est_permis`. 401 sans jeton, 404 si l'objet n'existe pas. `GET /items/{id}` ne change pas : il est public et ne sait pas qui le demande.
-  - La page cache le titre « Réserver » et le formulaire si `peut_reserver` est faux. Les messages d'erreur restent **hors** de cette condition : si l'objet devient indisponible pendant la saisie, l'utilisateur doit voir pourquoi sa demande est refusée.
+  - La page cache le titre « Réserver » et le formulaire si `peut_reserver` est faux (*modifié après relecture : le titre reste s'il y a une erreur, voir section 7*). Les messages d'erreur restent **hors** de cette condition : si l'objet devient indisponible pendant la saisie, l'utilisateur doit voir pourquoi sa demande est refusée.
   - Pour un visiteur, la page n'appelle pas cette route et ne change pas.
 - **Tests à écrire** :
   - Backend : `test_ac_05_10_le_proprietaire_ne_peut_pas_reserver_son_objet` (Alice `false`, Bob et Carol `true`, puis réservation d'Alice refusée et rien en base), `test_ac_05_11_un_objet_indisponible_ne_peut_pas_etre_reserve`, `test_actions_d_un_objet_anonyme_401_et_inconnu_404`.
@@ -430,7 +430,7 @@ La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la 
 | AC-05.8 | `test_ac_05_8_une_action_non_permise...` | – | R5 | 2 |
 | AC-05.9 | `test_ac_05_9_une_note_invalide...` | `test_ac_05_9_la_page_affiche_l_erreur_et_la_saisie` | R6 | 2, 7 |
 | AC-05.10 | `test_ac_05_10_le_proprietaire_ne_peut_pas...` | `test_ac_05_10_pas_de_formulaire_de_reservation...`, `test_ac_05_10_formulaire_de_reservation_si_permis` | R4 | 12 |
-| AC-05.11 | `test_ac_05_11_un_objet_indisponible...` | `test_ac_05_11_objet_indisponible_sans_formulaire` | – | 12 |
+| AC-05.11 | `test_ac_05_11_un_objet_indisponible...` | `test_ac_05_11_objet_indisponible_sans_formulaire` | R2 | 12 |
 | AC-06.1 | `test_ac_06_1_un_anonyme_lit...` | `test_ac_06_1_section_avis_pour_un_visiteur` | R7 | 4, 9 |
 | AC-06.2 | `test_ac_06_2_un_avis_public_ne_contient...` | `test_ac_06_2_ni_auteur_ni_dates_du_pret` (connecté ou non) | R7 | 4, 9 |
 | AC-06.3 | `test_ac_06_3_tous_les_avis...` | `test_ac_06_3_la_page_garde_l_ordre` | – | 4, 9 |
@@ -460,7 +460,7 @@ WHERE r.statut = 'terminee';
 ```
 
 - **R1.** Visiteur : pas de lien « Mes réservations ». Ouvrir les trois adresses directement : connexion, puis arrivée sur la page demandée. Connecté : le menu mène aux deux pages.
-- **R2.** Alice, avant tout prêt : messages « aucun prêt » et « aucun emprunt ». Elle publie trois objets.
+- **R2.** Alice, avant tout prêt : messages « aucun prêt » et « aucun emprunt ». Elle publie trois objets, dont le troisième sans cocher « Disponible ». Sur la page de celui-ci, ni Alice ni Bob ne voient le formulaire pour le réserver ; un visiteur le voit, et arrive sur la page de connexion s'il l'envoie.
 - **R3.** Bob réserve deux objets d'Alice : un créneau futur, un qui commence aujourd'hui, un qui finit aujourd'hui, et trois passés, dont un fini hier. Les statuts sont justes. Bob voit « Annuler », pas « Clôturer le prêt ».
 - **R4.** Alice voit les deux boutons, sans le nom de Bob. Elle annule le créneau futur et clôture deux prêts passés, pas celui fini hier. Les boutons de ces créneaux disparaissent, et elle ne voit ni formulaire d'avis, ni formulaire pour réserver son propre objet. Dans un second onglet ouvert avant la clôture, elle clique sur « Annuler » : « Cette réservation est déjà clôturée ou annulée. »
 - **R5.** Carol ne voit ni bouton, ni nom, ni colonne « Avis ». Dans `http://localhost:8000/docs`, avec son compte, lire puis annuler une réservation de Bob : 403 à chaque fois.
@@ -497,3 +497,29 @@ marquées d'un astérisque. Après, au moins un des tests ci-dessus échoue à c
   emprunts et les avis.
 
 **Tests après corrections** : 336 backend et 54 frontend, tous verts.
+
+### Relecture de l'étape 12
+
+Le 2026-12-19, l'agent relecteur a relu les deux commits de l'étape 12. Il n'a trouvé aucun défaut
+bloquant ni important, mais sept points à corriger.
+
+**Le point 7 modifie l'étape 12 validée** : elle demandait de toujours cacher le titre « Réserver »
+avec le formulaire. Ce changement a été accepté par Asmae. C'est le seul des sept qui change ce que
+voit l'utilisateur, et seulement après un refus.
+
+| N° | Point trouvé | Correction | Pourquoi | Commit |
+|---|---|---|---|---|
+| 1 | AC-05.8 disait que toute action non proposée est refusée « faute de droits » | AC-05.8 limité à annuler, clôturer et laisser un avis | Réserver son propre objet est refusé comme un conflit (409). Le code était juste, pas la fiche | celui de cette section |
+| 2 | Le propriétaire d'un objet indisponible n'était testé qu'à moitié | `test_ac_05_11_un_objet_indisponible_ne_peut_pas_etre_reserve` vérifie aussi sa tentative et le message exact | Avec les deux règles inversées, il recevait le mauvais message sans qu'un test échoue | `db0e3f3` |
+| 3 | « Le visiteur garde le formulaire » n'était testé que pour un objet disponible | `test_un_visiteur_garde_le_formulaire_de_reservation` couvre les deux cas, et la fiche le précise | La décision n'était pas protégée pour un objet indisponible | `db0e3f3` (test), celui de cette section (fiche) |
+| 4 | La section 6.1 de la fiche ignorait la nouvelle règle | Lignes « Modèle métier », « API » et « Autorisation » complétées | La fiche doit correspondre au code livré | celui de cette section |
+| 5 | La section 2 du plan oubliait `verifier_reservation` | Fonction ajoutée, en précisant qu'elle ne lève qu'un conflit | Même raison | celui de cette section |
+| 6 | AC-05.11 n'avait pas de recette | Cas ajouté à R2 | Seule la recette vérifie le frontend et le backend ensemble | celui de cette section |
+| 7 | Après un refus, le message de réservation s'affichait sans titre quand le formulaire est caché | Le titre « Réserver » reste affiché s'il y a une erreur. Un commentaire du code est corrigé | Placé sous « Envoyer mon avis », le refus semblait concerner l'avis | `db0e3f3` |
+
+**Vérification sur une copie cassée du code**, une modification à la fois. Au moins un test échoue
+à chaque fois : règles inversées (point 2), formulaire du visiteur lié à la disponibilité
+(point 3), titre caché après un refus, puis titre toujours affiché (point 7). Les deux premières
+casses passaient inaperçues avant ces corrections.
+
+**Tests après corrections** : 339 backend et 60 frontend, tous verts.
