@@ -12,14 +12,11 @@
 {% if params.get("annulation") == "ok" %}
   <p class="alerte alerte-succes">La réservation est annulée.</p>
 {% endif %}
-{% if params.get("annulation") == "deja" %}
-  <p class="alerte alerte-erreur">Cette réservation est déjà annulée.</p>
+{% if params.get("annulation") == "deja" or params.get("cloture") == "impossible" %}
+  <p class="alerte alerte-erreur">Cette réservation est déjà clôturée ou annulée.</p>
 {% endif %}
 {% if params.get("cloture") == "ok" %}
   <p class="alerte alerte-succes">Le prêt est clôturé. L'emprunteur peut maintenant laisser un avis.</p>
-{% endif %}
-{% if params.get("cloture") == "impossible" %}
-  <p class="alerte alerte-erreur">Seul un prêt en cours peut être clôturé.</p>
 {% endif %}
 {% if params.get("avis") == "ok" %}
   <p class="alerte alerte-succes">Merci, votre avis est enregistré.</p>
@@ -38,30 +35,30 @@
 </p>
 
 <h2>Réservations</h2>
-{% if reservations is none %}
+{% if creneaux is none %}
   <p><a href="/connexion?suivant=/items/{{ item.id }}">Connectez-vous</a> pour voir les réservations et réserver.</p>
-{% elif reservations %}
+{% elif creneaux %}
   <table>
     <thead>
-      <tr><th>Du</th><th>Au</th><th>Statut</th><th>Avis</th><th></th></tr>
+      <tr><th>Du</th><th>Au</th><th>Statut</th><th></th></tr>
     </thead>
     <tbody>
-      {% for reservation in reservations %}
+      {% for creneau in creneaux %}
         <tr>
-          <td>{{ reservation.date_debut }}</td>
-          <td>{{ reservation.date_fin }}</td>
-          <td>{{ reservation.statut }}</td>
-          <td>{% if reservation.avis %}{{ reservation.avis.note }} / 5{% endif %}</td>
+          <td>{{ creneau.date_debut }}</td>
+          <td>{{ creneau.date_fin }}</td>
+          <td>{{ LIBELLES_STATUT[creneau.statut] }}</td>
           <td>
-            {% if reservation.statut == "active" %}
-              <form method="post" action="/reservations/{{ reservation.id }}">
+            {# Le backend dit ce qui est permis (peut_...), et refuse de toute façon le reste. #}
+            {% if creneau.peut_annuler %}
+              <form method="post" action="/reservations/{{ creneau.id }}">
                 <input type="hidden" name="statut" value="annulee">
                 <input type="hidden" name="item_id" value="{{ item.id }}">
                 <button type="submit">Annuler</button>
               </form>
-              {# Le frontend ne sait pas qui est connecté : le backend refusera (403) si ce
-                 n'est pas le propriétaire du matériel. #}
-              <form method="post" action="/reservations/{{ reservation.id }}">
+            {% endif %}
+            {% if creneau.peut_cloturer %}
+              <form method="post" action="/reservations/{{ creneau.id }}">
                 <input type="hidden" name="statut" value="terminee">
                 <input type="hidden" name="item_id" value="{{ item.id }}">
                 <button type="submit">Clôturer le prêt</button>
@@ -85,17 +82,18 @@
     </ul>
   </div>
 {% endif %}
-{% for reservation in (reservations or []) if reservation.statut == "terminee" and not reservation.avis %}
+{% for creneau in (creneaux or []) if creneau.peut_laisser_avis %}
   {% if loop.first %}<h2>Laisser un avis</h2>{% endif %}
-  {% set saisie_ici = saisie_avis if saisie_avis and saisie_avis.reservation_id == reservation.id else none %}
-  <form method="post" action="/reservations/{{ reservation.id }}/avis">
-    <p>Prêt du {{ reservation.date_debut }} au {{ reservation.date_fin }}</p>
+  {% set saisie_ici = saisie_avis if saisie_avis and saisie_avis.reservation_id == creneau.id else none %}
+  <form method="post" action="/reservations/{{ creneau.id }}/avis">
+    <p>Prêt du {{ creneau.date_debut }} au {{ creneau.date_fin }}</p>
     <input type="hidden" name="item_id" value="{{ item.id }}">
-    <label for="note-{{ reservation.id }}">Note (de 1 à 5)</label>
-    <input type="number" id="note-{{ reservation.id }}" name="note" min="1" max="5" step="1"
+    <label for="note-{{ creneau.id }}">Note (de 1 à 5)</label>
+    <input type="number" id="note-{{ creneau.id }}" name="note" min="1" max="5" step="1"
            value="{{ saisie_ici.note if saisie_ici else '' }}" required>
-    <label for="commentaire-{{ reservation.id }}">Commentaire (facultatif)</label>
-    <textarea id="commentaire-{{ reservation.id }}" name="commentaire" maxlength="1000">{{ saisie_ici.commentaire if saisie_ici else '' }}</textarea>
+    <label for="commentaire-{{ creneau.id }}">Commentaire (facultatif)</label>
+    <textarea id="commentaire-{{ creneau.id }}" name="commentaire" maxlength="1000">{{ saisie_ici.commentaire if saisie_ici else '' }}</textarea>
+    <p>Votre avis sera public, sans votre nom.</p>
     <button type="submit">Envoyer mon avis</button>
   </form>
 {% endfor %}
