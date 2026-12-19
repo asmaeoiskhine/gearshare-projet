@@ -43,12 +43,13 @@ def create_reservation(
 
 @router.get("", response_model=list[ReservationRead])
 def list_reservations(
+    current_user: CurrentUser,
     service: ReservationServiceDep,
     item_id: int | None = Query(default=None, ge=1),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> list[Reservation]:
-    return service.lister(item_id=item_id, skip=skip, limit=limit)
+    return service.lister(current_user_id=current_user.id, item_id=item_id, skip=skip, limit=limit)
 
 
 # /prets et /emprunts sont à déclarer AVANT /{reservation_id} : sinon FastAPI essaie de lire
@@ -68,8 +69,10 @@ def mes_emprunts(
 
 
 @router.get("/{reservation_id}", response_model=ReservationRead)
-def get_reservation(reservation_id: ReservationId, service: ReservationServiceDep) -> Reservation:
-    return service.get(reservation_id)
+def get_reservation(
+    reservation_id: ReservationId, current_user: CurrentUser, service: ReservationServiceDep
+) -> Reservation:
+    return service.consulter(reservation_id, current_user_id=current_user.id)
 
 
 @router.patch("/{reservation_id}", response_model=ReservationRead)

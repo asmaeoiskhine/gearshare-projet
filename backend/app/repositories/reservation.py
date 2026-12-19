@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.item import Item
@@ -16,9 +16,20 @@ class ReservationRepository:
     def get(self, reservation_id: int) -> Reservation | None:
         return self.db.get(Reservation, reservation_id)
 
-    def list_all(self, *, item_id: int | None = None, skip: int = 0, limit: int = 20) -> list[Reservation]:
+    def list_concernant(
+        self, user_id: int, *, item_id: int | None = None, skip: int = 0, limit: int = 20
+    ) -> list[Reservation]:
+        """Les réservations dont cet utilisateur est l'emprunteur ou le propriétaire de l'objet.
+
+        C'est la règle `est_concerne` (services/regles_reservation.py), écrite en SQL pour
+        que la pagination ne compte que ces réservations."""
         # selectinload : l'avis de chaque réservation est chargé en une requête (pas de N+1)
-        stmt = select(Reservation).options(selectinload(Reservation.avis))
+        stmt = (
+            select(Reservation)
+            .join(Item, Item.id == Reservation.item_id)
+            .options(selectinload(Reservation.avis))
+            .where(or_(Reservation.borrower_id == user_id, Item.owner_id == user_id))
+        )
         if item_id is not None:
             stmt = stmt.where(Reservation.item_id == item_id)
         stmt = stmt.order_by(Reservation.date_debut, Reservation.id).offset(skip).limit(limit)

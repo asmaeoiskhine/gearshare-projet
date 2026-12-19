@@ -349,6 +349,102 @@ def test_mes_emprunts_sans_n_plus_1(client_bob: TestClient, db: Session, bob: Us
 # --- US-04 — Garder les réservations privées ---------------------------------------------------
 
 
+@pytest.fixture
+def trois_reservations(
+    db: Session, item_velo: Item, alice: User, bob: User, carol: User
+) -> dict[str, Reservation]:
+    """Trois réservations, pour que chacun soit concerné par deux d'entre elles."""
+    tente = nouvel_item(db, carol, "Tente")
+    return {
+        "bob_emprunte_a_alice": reserver(db, item_velo, bob, date(2026, 9, 1)),
+        "carol_emprunte_a_alice": reserver(db, item_velo, carol, date(2026, 10, 1)),
+        "bob_emprunte_a_carol": reserver(db, tente, bob, date(2026, 11, 1)),
+    }
+
+
+@pytest.mark.parametrize(
+    ("qui", "absente"),
+    [
+        ("client_alice", "bob_emprunte_a_carol"),
+        ("client_bob", "carol_emprunte_a_alice"),
+        ("client_carol", "bob_emprunte_a_alice"),
+    ],
+)
+def test_ac_04_1_la_liste_ne_contient_que_mes_reservations(
+    request: pytest.FixtureRequest, trois_reservations: dict[str, Reservation], qui: str, absente: str
+) -> None:
+    attendues = {r.id for nom, r in trois_reservations.items() if nom != absente}
+    cachee = trois_reservations[absente]
+    client = request.getfixturevalue(qui)
+
+    assert {r["id"] for r in client.get("/reservations").json()} == attendues
+    # Filtrer par objet ne contourne pas la règle.
+    par_objet = client.get("/reservations", params={"item_id": cachee.item_id}).json()
+    assert cachee.id not in {r["id"] for r in par_objet}
+
+
+@pytest.mark.parametrize("qui", ["client_alice", "client_bob"])
+def test_ac_04_2_l_emprunteur_et_le_proprietaire_voient_le_detail(
+    request: pytest.FixtureRequest, reservation_active: Reservation, qui: str
+) -> None:
+    response = request.getfixturevalue(qui).get(f"/reservations/{reservation_active.id}")
+
+    assert response.status_code == 200
+    assert response.json()["date_debut"] == "2026-09-01"
+
+
+def test_ac_04_3_un_tiers_est_refuse_sans_rien_apprendre(
+    client_carol: TestClient, reservation_active: Reservation
+) -> None:
+    response = client_carol.get(f"/reservations/{reservation_active.id}")
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Cette réservation ne vous concerne pas"}
+
+
+def test_ac_04_4_une_reservation_inconnue_renvoie_404(client_carol: TestClient) -> None:
+    assert client_carol.get("/reservations/999999").status_code == 404
+
+
+def test_ac_04_5_un_anonyme_n_obtient_ni_la_liste_ni_le_detail(
+    client: TestClient, reservation_active: Reservation
+) -> None:
+    for url in ["/reservations", f"/reservations/{reservation_active.id}"]:
+        response = client.get(url)
+        assert response.status_code == 401
+        assert set(response.json()) == {"detail"}
+
+
+@pytest.mark.parametrize("qui", ["client_alice", "client_bob", "client_carol"])
+def test_la_liste_et_le_detail_appliquent_la_meme_regle(
+    request: pytest.FixtureRequest, trois_reservations: dict[str, Reservation], qui: str
+) -> None:
+    # La règle existe sous deux formes, en SQL (liste) et en Python (détail).
+    client = request.getfixturevalue(qui)
+
+    dans_la_liste = {r["id"] for r in client.get("/reservations").json()}
+    lisibles = {
+        r.id for r in trois_reservations.values()
+        if client.get(f"/reservations/{r.id}").status_code == 200
+    }
+
+    assert dans_la_liste == lisibles
+
+
+def test_aucune_lecture_ouverte_a_un_tiers_ne_revele_l_emprunteur(
+    client_carol: TestClient, db: Session, pret_termine: Reservation
+) -> None:
+    noter(db, pret_termine, 5, "Parfait")
+    item = f"/items/{pret_termine.item_id}"
+
+    for url in ["/items", item, f"{item}/avis", f"{item}/creneaux"]:
+        response = client_carol.get(url)
+        assert response.status_code == 200
+        assert "Bob" not in response.text
+        assert "borrower" not in response.text
+        assert "reservation_id" not in response.text
+
+
 def test_ac_04_5_un_anonyme_n_obtient_pas_les_creneaux(
     client: TestClient, reservation_active: Reservation
 ) -> None:

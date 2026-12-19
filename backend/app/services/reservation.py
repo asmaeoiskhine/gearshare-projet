@@ -1,13 +1,14 @@
 from dataclasses import dataclass
 from datetime import date
 
-from app.core.exceptions import ConflitMetier, RessourceIntrouvable
+from app.core.exceptions import AccesRefuse, ConflitMetier, RessourceIntrouvable
 from app.models.avis import Avis
 from app.models.item import Item
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
 from app.services.regles_reservation import (
+    est_concerne,
     est_permis,
     statut_affiche,
     verifier_annulation,
@@ -67,14 +68,25 @@ class ReservationService:
         self.reservations = reservations
         self.items = items
 
-    def get(self, reservation_id: int) -> Reservation:
+    def _get(self, reservation_id: int) -> Reservation:
+        # Privée : elle ne vérifie aucun droit. Pour lire une réservation, voir `consulter`.
         reservation = self.reservations.get(reservation_id)
         if reservation is None:
             raise RessourceIntrouvable(f"Réservation {reservation_id} introuvable")
         return reservation
 
-    def lister(self, *, item_id: int | None, skip: int, limit: int) -> list[Reservation]:
-        return self.reservations.list_all(item_id=item_id, skip=skip, limit=limit)
+    def consulter(self, reservation_id: int, *, current_user_id: int) -> Reservation:
+        reservation = self._get(reservation_id)
+        if not est_concerne(reservation, current_user_id):
+            raise AccesRefuse("Cette réservation ne vous concerne pas")
+        return reservation
+
+    def lister(
+        self, *, current_user_id: int, item_id: int | None, skip: int, limit: int
+    ) -> list[Reservation]:
+        return self.reservations.list_concernant(
+            current_user_id, item_id=item_id, skip=skip, limit=limit
+        )
 
     def creneaux(self, item_id: int, *, current_user_id: int, aujourdhui: date) -> list[Creneau]:
         if self.items.get(item_id) is None:
@@ -145,14 +157,14 @@ class ReservationService:
         )
 
     def annuler(self, reservation_id: int, *, current_user_id: int) -> Reservation:
-        reservation = self.get(reservation_id)
+        reservation = self._get(reservation_id)
         verifier_annulation(reservation, current_user_id)
         reservation.statut = "annulee"
         return self.reservations.save(reservation)
 
     def terminer(self, reservation_id: int, *, current_user_id: int) -> Reservation:
         """Clôturer le prêt : le matériel est revenu (prérequis de la feature avis)."""
-        reservation = self.get(reservation_id)
+        reservation = self._get(reservation_id)
         verifier_cloture(reservation, current_user_id)
         reservation.statut = "terminee"
         return self.reservations.save(reservation)
