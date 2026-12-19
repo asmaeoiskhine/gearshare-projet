@@ -14,6 +14,7 @@ from app.services.regles_reservation import (
     verifier_annulation,
     verifier_avis,
     verifier_cloture,
+    verifier_reservation,
 )
 
 
@@ -104,6 +105,12 @@ class ReservationService:
             for r in self.reservations.list_creneaux(item_id)
         ]
 
+    def peut_reserver(self, item_id: int, *, current_user_id: int) -> bool:
+        item = self.items.get(item_id)
+        if item is None:
+            raise RessourceIntrouvable(f"Item {item_id} introuvable")
+        return est_permis(verifier_reservation, item, current_user_id)
+
     def mes_prets(self, *, current_user_id: int, aujourdhui: date) -> list[PretsParItem]:
         # Les réservations arrivent de la plus récente à la plus ancienne. Un dict garde
         # l'ordre d'insertion : les objets sont donc classés par leur prêt le plus récent.
@@ -140,10 +147,7 @@ class ReservationService:
         item = self.items.get(item_id)
         if item is None:
             raise RessourceIntrouvable(f"Item {item_id} introuvable")
-        if item.owner_id == borrower_id:
-            raise ConflitMetier("Vous ne pouvez pas réserver votre propre matériel")
-        if not item.disponible:
-            raise ConflitMetier("Ce matériel n'est pas disponible")
+        verifier_reservation(item, borrower_id)
         if self.reservations.find_chevauchements(item_id, debut, fin):
             raise ConflitMetier("Ce créneau est déjà réservé")
         return self.reservations.add(

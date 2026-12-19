@@ -69,10 +69,18 @@ def render_detail(
     # Sans cookie, on n'appelle même pas l'API : un visiteur peut voir l'objet.
     token = get_token(request)
     creneaux = api_client.list_creneaux(token, item_id) if token else None
+    # Un visiteur garde le formulaire : s'il l'envoie, il arrive sur la page de connexion.
+    peut_reserver = api_client.get_item_actions(token, item_id)["peut_reserver"] if token else True
     return templates.TemplateResponse(
         request,
         "items/detail.html",
-        {"item": item, "avis": avis, "creneaux": creneaux, **contexte},
+        {
+            "item": item,
+            "avis": avis,
+            "creneaux": creneaux,
+            "peut_reserver": peut_reserver,
+            **contexte,
+        },
         status_code=status_code,
     )
 

@@ -112,7 +112,9 @@
   </form>
 {% endfor %}
 
-<h2>Réserver</h2>
+{% if peut_reserver %}<h2>Réserver</h2>{% endif %}
+{# Les erreurs restent hors de la condition : si l'objet devient indisponible pendant la
+   saisie, l'utilisateur doit voir pourquoi sa demande est refusée. #}
 {% if erreurs %}
   <div class="alerte alerte-erreur">
     <ul>
@@ -123,6 +125,7 @@
   </div>
 {% endif %}
 
+{% if peut_reserver %}
 <form method="post" action="/items/{{ item.id }}/reservations">
   <label for="date_debut">Du</label>
   <input type="date" id="date_debut" name="date_debut"
@@ -132,6 +135,7 @@
          value="{{ saisie.date_fin if saisie else '' }}" required>
   <button type="submit">Réserver</button>
 </form>
+{% endif %}
 
 <p><a href="/items">Retour à la liste</a></p>
 {% endblock %}

@@ -8,7 +8,7 @@ from app.repositories.item import ItemRepository
 from app.routers.avis import AvisServiceDep
 from app.routers.reservations import ReservationServiceDep
 from app.schemas.avis import AvisPublicRead
-from app.schemas.item import ItemCreate, ItemRead, ItemReplace, ItemUpdate
+from app.schemas.item import ItemActionsRead, ItemCreate, ItemRead, ItemReplace, ItemUpdate
 from app.schemas.reservation import CreneauRead
 from app.services.avis import AvisPublic
 from app.services.item import ItemService
@@ -49,6 +49,16 @@ def list_creneaux(
     service: ReservationServiceDep,
 ) -> list[Creneau]:
     return service.creneaux(item_id, current_user_id=current_user.id, aujourdhui=aujourdhui)
+
+
+@router.get("/{item_id}/actions", response_model=ItemActionsRead)
+def get_actions(
+    item_id: ItemId, current_user: CurrentUser, service: ReservationServiceDep
+) -> ItemActionsRead:
+    # À part de GET /items/{id}, qui est public et ne sait pas qui le demande.
+    return ItemActionsRead(
+        peut_reserver=service.peut_reserver(item_id, current_user_id=current_user.id)
+    )
 
 
 @router.get("/{item_id}/avis", response_model=list[AvisPublicRead])

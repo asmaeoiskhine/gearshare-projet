@@ -634,6 +634,48 @@ def test_ac_05_9_une_note_invalide_ne_cree_aucun_avis(
     assert db.query(Avis).count() == 0
 
 
+CRENEAU_LIBRE = {"date_debut": "2026-10-01", "date_fin": "2026-10-03"}
+
+
+def test_ac_05_10_le_proprietaire_ne_peut_pas_reserver_son_objet(
+    client_alice: TestClient, client_bob: TestClient, client_carol: TestClient,
+    db: Session, item_velo: Item,
+) -> None:
+    url = f"/items/{item_velo.id}/actions"
+    assert client_alice.get(url).json() == {"peut_reserver": False}
+    assert client_bob.get(url).json() == {"peut_reserver": True}
+    assert client_carol.get(url).json() == {"peut_reserver": True}
+
+    response = client_alice.post("/reservations", json={"item_id": item_velo.id, **CRENEAU_LIBRE})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Vous ne pouvez pas réserver votre propre matériel"}
+    assert db.query(Reservation).count() == 0
+
+
+def test_ac_05_11_un_objet_indisponible_ne_peut_pas_etre_reserve(
+    client_alice: TestClient, client_bob: TestClient, db: Session, item_velo: Item
+) -> None:
+    item_velo.disponible = False
+    db.flush()
+    url = f"/items/{item_velo.id}/actions"
+    assert client_alice.get(url).json() == {"peut_reserver": False}
+    assert client_bob.get(url).json() == {"peut_reserver": False}
+
+    response = client_bob.post("/reservations", json={"item_id": item_velo.id, **CRENEAU_LIBRE})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Ce matériel n'est pas disponible"}
+    assert db.query(Reservation).count() == 0
+
+
+def test_actions_d_un_objet_anonyme_401_et_inconnu_404(
+    client: TestClient, client_bob: TestClient, item_velo: Item
+) -> None:
+    assert client.get(f"/items/{item_velo.id}/actions").status_code == 401
+    assert client_bob.get("/items/999999/actions").status_code == 404
+
+
 # --- US-06 — Lire les avis d'un objet ----------------------------------------------------------
 
 

@@ -13,12 +13,21 @@ from typing import Any
 
 from app.core.exceptions import AccesRefuse, ConflitMetier, DomainError
 from app.models.avis import Avis
+from app.models.item import Item
 from app.models.reservation import Reservation
 
 
 def est_concerne(reservation: Reservation, user_id: int) -> bool:
     """L'emprunteur et le propriétaire du matériel, personne d'autre."""
     return user_id in (reservation.borrower_id, reservation.item.owner_id)
+
+
+def verifier_reservation(item: Item, user_id: int) -> None:
+    """Ce qui ne dépend pas des dates. Le chevauchement est vérifié à la création."""
+    if item.owner_id == user_id:
+        raise ConflitMetier("Vous ne pouvez pas réserver votre propre matériel")
+    if not item.disponible:
+        raise ConflitMetier("Ce matériel n'est pas disponible")
 
 
 def verifier_annulation(reservation: Reservation, user_id: int) -> None:

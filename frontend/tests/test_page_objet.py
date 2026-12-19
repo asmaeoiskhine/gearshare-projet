@@ -42,6 +42,7 @@ def page_avec(client: TestClient, faux_backend: FauxBackend, *creneaux: dict[str
 BOUTON_ANNULER = '<button type="submit">Annuler</button>'
 BOUTON_CLOTURER = '<button type="submit">Clôturer le prêt</button>'
 FORMULAIRE_AVIS = 'action="/reservations/1/avis"'
+FORMULAIRE_RESERVATION = 'action="/items/7/reservations"'
 
 
 def formulaires_statut(html: str) -> list[tuple[str, str, str, str]]:
@@ -62,6 +63,7 @@ def formulaires_statut(html: str) -> list[tuple[str, str, str, str]]:
 def velo(faux_backend: FauxBackend) -> None:
     faux_backend.repond("GET", "/items/7", VELO)
     faux_backend.repond("GET", "/items/7/avis", [])
+    faux_backend.repond("GET", "/items/7/actions", {"peut_reserver": True})
 
 
 def test_ac_04_8_un_visiteur_voit_l_objet_sans_creneau(
@@ -199,6 +201,68 @@ def test_ac_05_9_la_page_affiche_l_erreur_et_la_saisie(
     assert "note : trop grand" in texte(response.text)
     assert 'value="6"' in response.text
     assert ">Très bien</textarea>" in response.text
+
+
+def test_ac_05_10_formulaire_de_reservation_si_permis(
+    connecte: TestClient, faux_backend: FauxBackend
+) -> None:
+    html = page_avec(connecte, faux_backend)
+
+    assert FORMULAIRE_RESERVATION in html
+    assert "<h2>Réserver</h2>" in html
+    appel = next(a for a in faux_backend.appels if a.url.path == "/items/7/actions")
+    assert appel.headers["Authorization"] == f"Bearer {JETON}"
+
+
+def test_ac_05_10_pas_de_formulaire_de_reservation_si_non_permis(
+    connecte: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items/7/actions", {"peut_reserver": False})
+
+    html = page_avec(connecte, faux_backend)
+
+    assert FORMULAIRE_RESERVATION not in html
+    assert "<h2>Réserver</h2>" not in html
+
+
+def test_ac_05_11_objet_indisponible_sans_formulaire(
+    connecte: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items/7", {**VELO, "disponible": False})
+    faux_backend.repond("GET", "/items/7/actions", {"peut_reserver": False})
+
+    html = page_avec(connecte, faux_backend)
+
+    assert "Statut : Indisponible" in texte(html)
+    assert FORMULAIRE_RESERVATION not in html
+
+
+def test_le_refus_reste_affiche_sans_le_formulaire(
+    connecte: TestClient, faux_backend: FauxBackend
+) -> None:
+    # L'objet est devenu indisponible pendant que l'utilisateur choisissait ses dates.
+    refus = "Ce matériel n'est pas disponible"
+    faux_backend.repond("GET", "/items/7/creneaux", [])
+    faux_backend.repond("GET", "/items/7/actions", {"peut_reserver": False})
+    faux_backend.repond("POST", "/reservations", {"detail": refus}, status=409)
+
+    response = connecte.post(
+        "/items/7/reservations", data={"date_debut": "2026-10-01", "date_fin": "2026-10-03"}
+    )
+
+    assert response.status_code == 409
+    assert refus in texte(response.text)
+    assert FORMULAIRE_RESERVATION not in response.text
+
+
+def test_un_visiteur_garde_le_formulaire_de_reservation(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    html = visiteur.get("/items/7").text
+
+    assert FORMULAIRE_RESERVATION in html
+    # Le backend ne répond sur les actions qu'à un utilisateur connecté.
+    assert "/items/7/actions" not in faux_backend.chemins()
 
 
 def test_les_cinq_libelles_de_statut(connecte: TestClient, faux_backend: FauxBackend) -> None:
