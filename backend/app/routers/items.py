@@ -2,11 +2,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Response
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import Aujourdhui, CurrentUser, DbSession
 from app.models.item import Item
 from app.repositories.item import ItemRepository
+from app.routers.reservations import ReservationServiceDep
 from app.schemas.item import ItemCreate, ItemRead, ItemReplace, ItemUpdate
+from app.schemas.reservation import CreneauRead
 from app.services.item import ItemService
+from app.services.reservation import Creneau
 
 router = APIRouter(prefix="/items", tags=["items"])
 
@@ -33,6 +36,16 @@ def list_items(
 @router.get("/{item_id}", response_model=ItemRead)
 def get_item(item_id: ItemId, service: ItemServiceDep) -> Item:
     return service.get(item_id)
+
+
+@router.get("/{item_id}/creneaux", response_model=list[CreneauRead])
+def list_creneaux(
+    item_id: ItemId,
+    current_user: CurrentUser,
+    aujourdhui: Aujourdhui,
+    service: ReservationServiceDep,
+) -> list[Creneau]:
+    return service.creneaux(item_id, current_user_id=current_user.id, aujourdhui=aujourdhui)
 
 
 @router.post("", response_model=ItemRead, status_code=201)

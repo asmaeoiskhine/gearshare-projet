@@ -7,6 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.schemas.avis import AvisResume
 
 
+# Le statut vu par l'utilisateur, calculé avec la date du jour (services/regles_reservation.py).
+StatutAffiche = Literal["a_venir", "en_cours", "a_cloturer", "terminee", "annulee"]
+
+
 class ReservationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -32,6 +36,23 @@ class ReservationRead(BaseModel):
     date_fin: date
     statut: Literal["active", "annulee", "terminee"]
     avis: AvisResume | None = None  # l'avis de l'emprunteur (sa note), s'il en a laissé un
+
+
+class CreneauRead(BaseModel):
+    """Un créneau sur la page d'un objet, visible par tout utilisateur connecté.
+
+    Volontairement limité : ni emprunteur, ni avis. Les `peut_...` ne concernent que
+    l'utilisateur qui fait la demande."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    date_debut: date
+    date_fin: date
+    statut: StatutAffiche
+    peut_annuler: bool
+    peut_cloturer: bool
+    peut_laisser_avis: bool
 
 
 class ReservationStatutUpdate(BaseModel):

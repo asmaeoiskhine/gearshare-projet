@@ -1,10 +1,30 @@
+from dataclasses import dataclass
 from datetime import date
 
 from app.core.exceptions import ConflitMetier, RessourceIntrouvable
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
-from app.services.regles_reservation import verifier_annulation, verifier_cloture
+from app.services.regles_reservation import (
+    est_permis,
+    statut_affiche,
+    verifier_annulation,
+    verifier_avis,
+    verifier_cloture,
+)
+
+
+@dataclass(frozen=True)
+class Creneau:
+    """Une réservation vue depuis la page de l'objet : sans l'emprunteur."""
+
+    id: int
+    date_debut: date
+    date_fin: date
+    statut: str
+    peut_annuler: bool
+    peut_cloturer: bool
+    peut_laisser_avis: bool
 
 
 class ReservationService:
@@ -22,6 +42,22 @@ class ReservationService:
 
     def lister(self, *, item_id: int | None, skip: int, limit: int) -> list[Reservation]:
         return self.reservations.list_all(item_id=item_id, skip=skip, limit=limit)
+
+    def creneaux(self, item_id: int, *, current_user_id: int, aujourdhui: date) -> list[Creneau]:
+        if self.items.get(item_id) is None:
+            raise RessourceIntrouvable(f"Item {item_id} introuvable")
+        return [
+            Creneau(
+                id=r.id,
+                date_debut=r.date_debut,
+                date_fin=r.date_fin,
+                statut=statut_affiche(r, aujourdhui),
+                peut_annuler=est_permis(verifier_annulation, r, current_user_id),
+                peut_cloturer=est_permis(verifier_cloture, r, current_user_id),
+                peut_laisser_avis=est_permis(verifier_avis, r, current_user_id, r.avis),
+            )
+            for r in self.reservations.list_creneaux(item_id)
+        ]
 
     def creer(self, *, item_id: int, borrower_id: int, debut: date, fin: date) -> Reservation:
         item = self.items.get(item_id)

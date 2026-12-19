@@ -23,6 +23,18 @@ class ReservationRepository:
         stmt = stmt.order_by(Reservation.date_debut, Reservation.id).offset(skip).limit(limit)
         return list(self.db.scalars(stmt))
 
+    def list_creneaux(self, item_id: int) -> list[Reservation]:
+        """Toutes les réservations d'un item, les plus récentes en premier, sans plafond :
+        un vieux prêt à clôturer doit rester visible."""
+        stmt = (
+            select(Reservation)
+            # l'item et l'avis servent aux règles (qui peut faire quoi)
+            .options(selectinload(Reservation.item), selectinload(Reservation.avis))
+            .where(Reservation.item_id == item_id)
+            .order_by(Reservation.date_debut.desc(), Reservation.id.desc())
+        )
+        return list(self.db.scalars(stmt))
+
     def find_chevauchements(self, item_id: int, debut: date, fin: date) -> list[Reservation]:
         """Réservations ACTIVES de l'item qui chevauchent [debut, fin).
 

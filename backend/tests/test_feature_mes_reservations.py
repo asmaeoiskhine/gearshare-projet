@@ -3,11 +3,219 @@
 Ces tests prouvent les données et les refus de l'API. L'affichage est testé dans frontend/tests.
 Le vélo (`item_velo`) appartient à Alice ; Bob l'emprunte ; Carol n'est pas concernée.
 """
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
-from app.models import Avis, Reservation
+from app.models import Avis, Item, Reservation, User
+
+# La fixture `aujourdhui` fixe la date du jour à celle-ci.
+JOUR = date(2026, 9, 3)
+
+
+def reserver(
+    db: Session, item: Item, emprunteur: User, debut: date, *, jours: int = 2, statut: str = "active"
+) -> Reservation:
+    reservation = Reservation(
+        item_id=item.id, borrower_id=emprunteur.id, statut=statut,
+        date_debut=debut, date_fin=debut + timedelta(days=jours),
+    )
+    db.add(reservation)
+    db.flush()
+    return reservation
+
+
+def noter(db: Session, reservation: Reservation, note: int = 4, commentaire: str | None = None, **champs: Any) -> Avis:
+    avis = Avis(reservation_id=reservation.id, note=note, commentaire=commentaire, **champs)
+    db.add(avis)
+    db.flush()
+    return avis
+
+
+def nouvel_item(db: Session, proprietaire: User, titre: str) -> Item:
+    item = Item(owner_id=proprietaire.id, titre=titre, tarif_jour=Decimal("5.00"))
+    db.add(item)
+    db.flush()
+    return item
+
+
+def nouvel_utilisateur(db: Session, nom: str) -> User:
+    user = User(email=f"{nom.lower()}@esiee.fr", display_name=nom, password_hash="x")
+    db.add(user)
+    db.flush()
+    return user
+
+
+def nombre_de_selects(db: Session, client: TestClient, url: str) -> int:
+    """Le nombre de SELECT envoyés pour une lecture, session vidée : tout est relu en base."""
+    db.flush()
+    db.expunge_all()
+    selects: list[str] = []
+
+    def compter(conn, cursor, statement, *args) -> None:
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+
+    connexion = db.connection()
+    event.listen(connexion, "before_cursor_execute", compter)
+    try:
+        assert client.get(url).status_code == 200
+    finally:
+        event.remove(connexion, "before_cursor_execute", compter)
+    return len(selects)
+
+
+def actions(client: TestClient, item_id: int) -> dict[str, bool]:
+    """Les actions permises sur le seul créneau de l'objet."""
+    (creneau,) = client.get(f"/items/{item_id}/creneaux").json()
+    return {cle: valeur for cle, valeur in creneau.items() if cle.startswith("peut_")}
+
+
+def permis(*, annuler: bool = False, cloturer: bool = False, avis: bool = False) -> dict[str, bool]:
+    return {"peut_annuler": annuler, "peut_cloturer": cloturer, "peut_laisser_avis": avis}
+
+
+# --- US-04 — Garder les réservations privées ---------------------------------------------------
+
+
+def test_ac_04_5_un_anonyme_n_obtient_pas_les_creneaux(
+    client: TestClient, reservation_active: Reservation
+) -> None:
+    response = client.get(f"/items/{reservation_active.item_id}/creneaux")
+
+    assert response.status_code == 401
+    assert set(response.json()) == {"detail"}
+
+
+CHAMPS_CRENEAU = {
+    "id", "date_debut", "date_fin", "statut", "peut_annuler", "peut_cloturer", "peut_laisser_avis",
+}
+
+
+def test_ac_04_6_les_creneaux_ne_revelent_pas_l_emprunteur(
+    client_carol: TestClient, aujourdhui: date, reservation_active: Reservation
+) -> None:
+    response = client_carol.get(f"/items/{reservation_active.item_id}/creneaux")
+
+    assert response.status_code == 200
+    (creneau,) = response.json()
+    assert set(creneau) == CHAMPS_CRENEAU
+    assert (creneau["date_debut"], creneau["date_fin"]) == ("2026-09-01", "2026-09-05")
+    assert creneau["statut"] == "en_cours"
+
+
+def test_ac_04_7_le_proprietaire_ne_voit_pas_non_plus_l_emprunteur(
+    client_alice: TestClient, reservation_active: Reservation
+) -> None:
+    response = client_alice.get(f"/items/{reservation_active.item_id}/creneaux")
+
+    assert set(response.json()[0]) == CHAMPS_CRENEAU
+    assert "Bob" not in response.text
+
+
+def test_ac_04_9_plus_de_100_creneaux_du_plus_recent_au_plus_ancien(
+    client_carol: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    debuts = [date(2025, 1, 1) + timedelta(days=3 * i) for i in range(105)]
+    for debut in debuts:
+        reserver(db, item_velo, bob, debut, statut="terminee")
+
+    response = client_carol.get(f"/items/{item_velo.id}/creneaux")
+
+    assert response.status_code == 200
+    assert [c["date_debut"] for c in response.json()] == [d.isoformat() for d in reversed(debuts)]
+
+
+def test_creneaux_d_un_objet_inconnu_renvoie_404(client_bob: TestClient) -> None:
+    assert client_bob.get("/items/999999/creneaux").status_code == 404
+
+
+def test_creneaux_sans_n_plus_1(
+    client_carol: TestClient, db: Session, item_velo: Item
+) -> None:
+    item_id = item_velo.id
+    url = f"/items/{item_id}/creneaux"
+
+    def ajouter(numeros: range) -> None:
+        for i in numeros:
+            emprunteur = nouvel_utilisateur(db, f"Emprunteur{i}")
+            noter(db, reserver(db, db.get(Item, item_id), emprunteur,
+                               date(2026, 1, 1) + timedelta(days=3 * i), statut="terminee"))
+
+    ajouter(range(2))
+    pour_2 = nombre_de_selects(db, client_carol, url)
+    ajouter(range(2, 10))
+    assert nombre_de_selects(db, client_carol, url) == pour_2
+
+
+# --- US-05 — Ne voir que les actions qui me sont permises : ce que l'API annonce --------------
+
+
+@pytest.mark.parametrize("debut", [JOUR + timedelta(days=5), JOUR, JOUR - timedelta(days=30)])
+def test_ac_05_1_le_proprietaire_peut_annuler_et_cloturer(
+    client_alice: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User, debut: date
+) -> None:
+    reserver(db, item_velo, bob, debut)  # à venir, en cours, à clôturer
+
+    assert actions(client_alice, item_velo.id) == permis(annuler=True, cloturer=True)
+
+
+def test_ac_05_2_l_emprunteur_peut_seulement_annuler(
+    client_bob: TestClient, reservation_active: Reservation
+) -> None:
+    assert actions(client_bob, reservation_active.item_id) == permis(annuler=True)
+
+
+@pytest.mark.parametrize("statut", ["active", "terminee", "annulee"])
+def test_ac_05_3_un_tiers_ne_peut_rien(
+    client_carol: TestClient, db: Session, reservation_active: Reservation, statut: str
+) -> None:
+    reservation_active.statut = statut
+    db.flush()
+
+    assert actions(client_carol, reservation_active.item_id) == permis()
+
+
+@pytest.mark.parametrize("qui", ["client_alice", "client_bob"])
+@pytest.mark.parametrize("statut", ["terminee", "annulee"])
+def test_ac_05_4_terminee_ou_annulee_sans_action(
+    request: pytest.FixtureRequest, db: Session, reservation_active: Reservation, qui: str, statut: str
+) -> None:
+    reservation_active.statut = statut
+    db.flush()
+
+    permises = actions(request.getfixturevalue(qui), reservation_active.item_id)
+
+    assert not permises["peut_annuler"]
+    assert not permises["peut_cloturer"]
+
+
+def test_ac_05_5_l_emprunteur_peut_laisser_un_avis(
+    client_bob: TestClient, pret_termine: Reservation
+) -> None:
+    assert actions(client_bob, pret_termine.item_id) == permis(avis=True)
+
+
+@pytest.mark.parametrize("qui", ["client_alice", "client_carol"])
+def test_ac_05_6_les_autres_ne_peuvent_pas_laisser_d_avis(
+    request: pytest.FixtureRequest, pret_termine: Reservation, qui: str
+) -> None:
+    assert actions(request.getfixturevalue(qui), pret_termine.item_id) == permis()
+
+
+def test_ac_05_7_avis_plus_permis_quand_il_est_deja_laisse(
+    client_bob: TestClient, db: Session, pret_termine: Reservation
+) -> None:
+    noter(db, pret_termine)
+
+    assert actions(client_bob, pret_termine.item_id) == permis()
+
+
 
 # --- US-05 — Ne voir que les actions qui me sont permises : les refus -------------------------
 
@@ -63,3 +271,18 @@ def test_ac_05_9_une_note_invalide_ne_cree_aucun_avis(
 
     assert response.status_code == 422
     assert db.query(Avis).count() == 0
+
+
+# --- US-06 — Lire les avis d'un objet ----------------------------------------------------------
+
+
+def test_ac_06_6_les_creneaux_n_indiquent_pas_l_avis(
+    client_carol: TestClient, db: Session, pret_termine: Reservation
+) -> None:
+    url = f"/items/{pret_termine.item_id}/creneaux"
+    sans_avis = client_carol.get(url).json()
+    noter(db, pret_termine, 5, "Parfait")
+    db.expire_all()
+
+    # Rien ne change pour un tiers : il ne peut pas savoir quel créneau a été noté.
+    assert client_carol.get(url).json() == sans_avis
