@@ -12,7 +12,7 @@ from app.core.exceptions import (
     RessourceIntrouvable,
     WebhookInvalide,
 )
-from app.routers import auth, avis, items, payments, reservations
+from app.routers import auth, avis, items, payments, profils, reservations
 
 app = FastAPI(title="GearShare API", version="0.3.0")
 app.include_router(auth.router)
@@ -21,6 +21,7 @@ app.include_router(reservations.router)
 app.include_router(payments.checkout_router)
 app.include_router(payments.webhook_router)
 app.include_router(avis.router)
+app.include_router(profils.router)
 
 # Un seul endroit fait la correspondance exception métier -> code HTTP.
 STATUS_PAR_EXCEPTION: dict[type[DomainError], int] = {

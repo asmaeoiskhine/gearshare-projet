@@ -11,6 +11,7 @@ from app.repositories.user import UserRepository
 from app.schemas.user import (
     DisplayNameUpdate,
     EmailUpdate,
+    EstablishmentUpdate,
     PasswordUpdate,
     TokenRead,
     UserCreate,
@@ -93,3 +94,12 @@ def change_display_name(
     payload: DisplayNameUpdate, current_user: CurrentUser, service: CompteServiceDep
 ) -> User:
     return service.changer_nom(current_user, nom=payload.display_name)
+
+
+@router.put("/me/establishment", response_model=UserRead)
+def change_establishment(
+    payload: EstablishmentUpdate, current_user: CurrentUser, service: CompteServiceDep
+) -> User:
+    return service.changer_etablissement(
+        current_user, establishment=payload.establishment
+    )

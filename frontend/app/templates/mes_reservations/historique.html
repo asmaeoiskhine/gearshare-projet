@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Historique — GearShare{% endblock %}
+
+{% block content %}
+<h1>Historique des réservations</h1>
+
+{% if historique %}
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Rôle</th><th>Objet</th><th>Interlocuteur</th><th>Du</th><th>Au</th><th>Statut</th></tr>
+    </thead>
+    <tbody>
+      {% for entree in historique %}
+        <tr>
+          <td>{{ entree.role }}</td>
+          <td><a href="/items/{{ entree.item.id }}">{{ entree.item.titre }}</a></td>
+          <td>{{ entree.interlocuteur }}</td>
+          <td>{{ entree.reservation.date_debut }}</td>
+          <td>{{ entree.reservation.date_fin }}</td>
+          <td><span class="badge badge-{{ entree.reservation.statut }}">{{ LIBELLES_STATUT[entree.reservation.statut] }}</span></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+{% else %}
+  <p>Vous n'avez encore aucune réservation terminée, refusée ou annulée.</p>
+{% endif %}
+{% endblock %}

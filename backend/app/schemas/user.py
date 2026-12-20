@@ -60,12 +60,30 @@ class DisplayNameUpdate(BaseModel):
         return value
 
 
+class EstablishmentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    establishment: Annotated[
+        str | None, StringConstraints(strip_whitespace=True, max_length=120)
+    ]
+
+    @field_validator("establishment")
+    @classmethod
+    def validate_establishment(cls, value: str | None) -> str | None:
+        if value == "":
+            return None
+        if value is not None and "\x00" in value:
+            raise ValueError("L'établissement contient un caractère interdit")
+        return value
+
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     email: EmailStr
     display_name: str
+    establishment: str | None = None
     # pas de password_hash ici, jamais
 
 

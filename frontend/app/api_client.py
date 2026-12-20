@@ -101,6 +101,19 @@ class ApiClient:
             "PUT", "/auth/me/display-name", token=token, json={"display_name": display_name}
         )
 
+    def change_establishment(
+        self, token: str | None, establishment: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "PUT",
+            "/auth/me/establishment",
+            token=token,
+            json={"establishment": establishment},
+        )
+
+    def get_public_profile(self, user_id: int) -> dict[str, Any]:
+        return self._send("GET", f"/users/{user_id}/profile")
+
     # --- items -----------------------------------------------------------
 
     def list_items(self, limit: int = 20) -> list[dict[str, Any]]:

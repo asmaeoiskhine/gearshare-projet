@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Profil de {{ profil.display_name }} — GearShare{% endblock %}
+
+{% block content %}
+<h1>Profil de {{ profil.display_name }}</h1>
+
+<section class="account-card">
+  <h2>À propos</h2>
+  <p><strong>Nom :</strong> {{ profil.display_name }}</p>
+  <p><strong>Établissement :</strong> {{ profil.establishment or "Non renseigné" }}</p>
+</section>
+
+<section class="account-card">
+  <h2>Avis reçus</h2>
+  {% if profil.avis %}
+    <ul class="avis-list">
+      {% for avis in profil.avis %}
+        <li>
+          <a href="/items/{{ avis.item_id }}">{{ avis.item_titre }}</a>
+          <strong>{{ avis.note }} / 5</strong> — le {{ avis.date_avis }}
+          {% if avis.commentaire %}<p>{{ avis.commentaire }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>Ce membre n'a pas encore reçu d'avis.</p>
+  {% endif %}
+  <p class="muted">Les avis sont affichés sans le nom de leur auteur.</p>
+</section>
+{% endblock %}

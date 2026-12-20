@@ -33,6 +33,11 @@ class CompteService:
             return user  # rien à écrire, donc pas de date de modification
         return self.users.update(user, display_name=nom)
 
+    def changer_etablissement(self, user: User, *, establishment: str | None) -> User:
+        if establishment == user.establishment:
+            return user
+        return self.users.update(user, establishment=establishment)
+
     def _verifier_mot_de_passe(self, user: User, actuel: str) -> None:
         # Verrouiller d'abord : sinon, une demande déjà en cours avec l'ancien mot de passe
         # aboutirait après que le titulaire l'a changé.
