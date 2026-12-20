@@ -11,9 +11,19 @@ router = APIRouter()
 
 
 @router.get("/items", response_class=HTMLResponse)
-def list_items_page(request: Request) -> HTMLResponse:
-    items = api_client.list_items()
-    return templates.TemplateResponse(request, "items/list.html", {"items": items})
+def list_items_page(request: Request, q: str = "") -> HTMLResponse:
+    recherche = q.strip()
+    contexte: dict[str, Any] = {"saisie": q, "recherche": recherche}
+    try:
+        items = api_client.list_items(q=recherche)
+    except ApiError as exc:
+        if exc.status_code != 422:
+            raise  # le gestionnaire global s'en charge
+        # Seule la recherche peut être refusée : les autres valeurs envoyées sont toujours valides.
+        return templates.TemplateResponse(
+            request, "items/list.html", {**contexte, "trop_longue": True}, status_code=422
+        )
+    return templates.TemplateResponse(request, "items/list.html", {**contexte, "items": items})
 
 
 # /items/new doit être déclarée AVANT /items/{item_id} :

@@ -12,7 +12,19 @@
   <a class="button" href="/items/new">＋ Proposer un objet</a>
 </section>
 
-{% if items %}
+{# Pas de maxlength : le navigateur couperait la saisie sans prévenir. #}
+<form method="get" action="/items" class="search-form" role="search">
+  <div class="search-field">
+    <label for="q">Rechercher un objet</label>
+    <input type="search" id="q" name="q" value="{{ saisie }}"
+           {% if trop_longue %}aria-invalid="true" aria-describedby="erreur-recherche"{% endif %}>
+  </div>
+  <button type="submit">Afficher</button>
+</form>
+
+{% if trop_longue %}
+  <p class="alerte alerte-erreur" role="alert" id="erreur-recherche">Votre recherche est trop longue : 120 caractères au maximum.</p>
+{% elif items %}
   <section class="catalog-grid" aria-label="Matériel proposé">
     {% for item in items %}
       <article class="item-card">
@@ -36,6 +48,12 @@
         </div>
       </article>
     {% endfor %}
+  </section>
+{% elif recherche %}
+  <section class="empty-state">
+    <h2>Aucun résultat pour « {{ recherche }} »</h2>
+    <p>Essayez avec un autre mot, ou parcourez le catalogue.</p>
+    <a class="button" href="/items">Voir toutes les annonces</a>
   </section>
 {% else %}
   <section class="empty-state">
