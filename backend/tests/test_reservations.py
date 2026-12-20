@@ -22,7 +22,7 @@ def reservation_valide(item: Item, **champs: Any) -> dict[str, Any]:
     return {"item_id": item.id, "date_debut": "2026-09-01", "date_fin": "2026-09-05", **champs}
 
 
-def test_creer_une_reservation_renvoie_201_et_statut_active(
+def test_creer_une_reservation_renvoie_201_et_statut_en_attente(
     client_bob: TestClient, item_velo: Item, bob: User
 ) -> None:
     payload = reservation_valide(item_velo)
@@ -31,7 +31,10 @@ def test_creer_une_reservation_renvoie_201_et_statut_active(
 
     corps = response.json()
     assert response.status_code == 201
-    assert corps == {"id": corps["id"], **payload, "borrower_id": bob.id, "statut": "active", "avis": None}
+    assert corps == {
+        "id": corps["id"], **payload, "borrower_id": bob.id,
+        "statut": "en_attente", "avis": None,
+    }
 
 
 def test_une_reservation_creee_est_relisible_par_get(
@@ -168,7 +171,7 @@ def test_annuler_une_reservation_inconnue_renvoie_404(client_bob: TestClient) ->
 
 
 # "terminee" est accepté depuis la feature avis (clôture d'un prêt, tests dans test_feature_avis.py)
-@pytest.mark.parametrize("corps", [{"statut": "active"}, {"statut": "rendu"}, {}])
+@pytest.mark.parametrize("corps", [{"statut": "en_attente"}, {"statut": "rendu"}, {}])
 def test_patch_refuse_les_statuts_non_autorises(
     client_bob: TestClient, reservation_active: Reservation, corps: dict[str, str]
 ) -> None:

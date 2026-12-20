@@ -8,6 +8,9 @@
 {% if request.query_params.get("inscription") == "ok" %}
   <p class="alerte alerte-succes">Votre compte est créé. Vous pouvez vous connecter.</p>
 {% endif %}
+{% if request.query_params.get("mot_de_passe") == "ok" %}
+  <p class="alerte alerte-succes">Votre mot de passe est modifié. Reconnectez-vous.</p>
+{% endif %}
 {% if erreur %}
   <p class="alerte alerte-erreur">{{ erreur }}</p>
 {% endif %}

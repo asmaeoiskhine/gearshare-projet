@@ -51,7 +51,7 @@ def test_detection_chevauchement(
         with pytest.raises(ConflitMetier, match="déjà réservé"):
             creer()
     else:
-        assert creer().statut == "active"
+        assert creer().statut == "en_attente"
 
 
 def test_une_reservation_annulee_ne_bloque_plus_le_creneau(
@@ -64,7 +64,7 @@ def test_une_reservation_annulee_ne_bloque_plus_le_creneau(
         debut=date(2026, 9, 1), fin=date(2026, 9, 5),
     )
 
-    assert nouvelle.statut == "active"
+    assert nouvelle.statut == "en_attente"
 
 
 def test_reserver_un_item_indisponible_leve_un_conflit(

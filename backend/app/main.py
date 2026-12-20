@@ -1,4 +1,6 @@
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.exceptions import (
@@ -29,6 +31,14 @@ STATUS_PAR_EXCEPTION: dict[type[DomainError], int] = {
 def handle_domain_error(request: Request, exc: DomainError) -> JSONResponse:
     status = STATUS_PAR_EXCEPTION.get(type(exc), 400)
     return JSONResponse(status_code=status, content={"detail": exc.message})
+
+
+@app.exception_handler(RequestValidationError)
+def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Le format de FastAPI, sans "input" : il recopie la saisie, mots de passe compris.
+    erreurs = [{k: v for k, v in erreur.items() if k != "input"} for erreur in exc.errors()]
+    # jsonable_encoder : "ctx" peut contenir une exception, que JSON ne sait pas écrire.
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(erreurs)})
 
 
 @app.get("/health", tags=["monitoring"])

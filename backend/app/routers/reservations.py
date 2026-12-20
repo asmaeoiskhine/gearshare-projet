@@ -57,5 +57,5 @@ def update_reservation(
     current_user: CurrentUser,
     service: ReservationServiceDep,
 ) -> Reservation:
-    # Le schéma n'accepte que "annulee" ou "terminee" ; les règles sont dans le service.
+    # Le schéma borne les statuts ; le service contrôle les transitions et les droits.
     return service.changer_statut(reservation_id, payload.statut, current_user_id=current_user.id)
