@@ -33,15 +33,16 @@ class ReservationRepository:
         """
         stmt = select(Reservation).where(
             Reservation.item_id == item_id,
-            Reservation.statut == "active",
+            Reservation.statut.in_(("en_attente", "active")),
             Reservation.date_debut < fin,
             Reservation.date_fin > debut,
         )
         return list(self.db.scalars(stmt))
 
     def add(self, reservation: Reservation) -> Reservation:
-        self.db.add(reservation)
-        self.db.flush()
+        with self.db.begin_nested():
+            self.db.add(reservation)
+            self.db.flush()
         self.db.refresh(reservation)
         return reservation
 

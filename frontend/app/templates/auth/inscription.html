@@ -3,10 +3,13 @@
 {% block title %}Inscription — GearShare{% endblock %}
 
 {% block content %}
+<section class="form-card">
+<p class="eyebrow">Rejoindre la communauté</p>
 <h1>Créer un compte</h1>
+<p class="form-intro">Partagez du matériel avec les personnes autour de vous.</p>
 
 {% if erreurs %}
-  <div class="alerte alerte-erreur">
+  <div class="alerte alerte-erreur" role="alert">
     <ul>
       {% for message in erreurs %}
         <li>{{ message }}</li>
@@ -29,4 +32,5 @@
 </form>
 
 <p>Déjà un compte ? <a href="/connexion">Se connecter</a></p>
+</section>
 {% endblock %}

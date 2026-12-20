@@ -3,32 +3,46 @@
 {% block title %}Objets — GearShare{% endblock %}
 
 {% block content %}
-<h1>Objets disponibles</h1>
-<p><a href="/items/new">Proposer un objet</a></p>
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Le matériel se partage</p>
+    <h1>Emprunter, partager,<br> s’équiper autrement.</h1>
+    <p class="lead">Des objets utiles près de chez vous, proposés par la communauté étudiante.</p>
+  </div>
+  <a class="button" href="/items/new">＋ Proposer un objet</a>
+</section>
+
 {% if items %}
-  <table>
-    <thead>
-      <tr><th>Objet</th><th>Propriétaire</th><th>Tarif / jour</th><th>Avis</th><th>Statut</th></tr>
-    </thead>
-    <tbody>
-      {% for item in items %}
-        <tr>
-          <td><a href="/items/{{ item.id }}">{{ item.titre }}</a></td>
-          <td>{{ item.owner.display_name if item.owner else "" }}</td>
-          <td>{{ item.tarif_jour }} €</td>
-          <td>
+  <section class="catalog-grid" aria-label="Matériel proposé">
+    {% for item in items %}
+      <article class="item-card">
+        <div class="item-card-top">
+          <span class="item-mark" aria-hidden="true">✳</span>
+          <span class="badge {{ '' if item.disponible else 'badge-unavailable' }}">
+            {{ "Disponible" if item.disponible else "Indisponible" }}
+          </span>
+        </div>
+        <h2><a href="/items/{{ item.id }}">{{ item.titre }}</a></h2>
+        <p class="item-owner">Proposé par {{ item.owner.display_name if item.owner else "un membre" }}</p>
+        <div class="item-card-bottom">
+          <span class="price">{{ item.tarif_jour }} € <small>/ jour</small></span>
+          <span class="rating {% if not item.nombre_avis %}rating-empty{% endif %}">
             {% if item.nombre_avis %}
-              {{ "%.1f"|format(item.note_moyenne) }} / 5 ({{ item.nombre_avis }} avis)
+              ★ {{ "%.1f"|format(item.note_moyenne) }} · {{ item.nombre_avis }} avis
             {% else %}
-              pas encore d'avis
+              Pas encore d’avis
             {% endif %}
-          </td>
-          <td>{{ "Disponible" if item.disponible else "Indisponible" }}</td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+          </span>
+        </div>
+      </article>
+    {% endfor %}
+  </section>
 {% else %}
-  <p>Aucun objet pour le moment.</p>
+  <section class="empty-state">
+    <span class="empty-state-mark" aria-hidden="true">✳</span>
+    <h2>Le catalogue commence ici</h2>
+    <p>Aucun objet n’est proposé pour le moment. Ajoutez le premier et lancez le partage.</p>
+    <a class="button" href="/items/new">Proposer un objet</a>
+  </section>
 {% endif %}
 {% endblock %}

@@ -30,15 +30,15 @@ class ReservationRead(BaseModel):
     borrower_id: int
     date_debut: date
     date_fin: date
-    statut: Literal["active", "annulee", "terminee"]
+    statut: Literal["en_attente", "active", "refusee", "annulee", "terminee"]
     avis: AvisResume | None = None  # l'avis de l'emprunteur (sa note), s'il en a laissé un
 
 
 class ReservationStatutUpdate(BaseModel):
-    """Corps de PATCH /reservations/{id} : annuler, ou clôturer le prêt (feature avis).
+    """Corps de PATCH /reservations/{id} : traiter, annuler ou clôturer une réservation.
 
-    On ne peut jamais remettre une réservation à « active »."""
+    Les transitions autorisées dépendent du statut courant et sont vérifiées par le service."""
 
     model_config = ConfigDict(extra="forbid")
 
-    statut: Literal["annulee", "terminee"]
+    statut: Literal["active", "annulee", "refusee", "terminee"]
