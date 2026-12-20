@@ -147,3 +147,82 @@ def test_un_backend_indisponible_reste_une_page_d_erreur(
 
     assert page.status_code == 503
     assert "trop longue" not in page.text
+
+
+# --- US-02 — Trier les annonces ----------------------------------------------------------------
+
+
+def tri_selectionne(html: str) -> list[str]:
+    return re.findall(r'<option value="([^"]*)" selected>', html)
+
+
+@pytest.mark.parametrize(
+    ("tri", "libelle"),
+    [
+        ("prix_croissant", "Prix croissant"),
+        ("prix_decroissant", "Prix décroissant"),
+        ("meilleure_note", "Meilleure note"),
+    ],
+)
+def test_chaque_tri_est_propose_et_transmis(
+    visiteur: TestClient, faux_backend: FauxBackend, tri: str, libelle: str
+) -> None:
+    faux_backend.repond("GET", "/items", [annonce()])
+
+    page = visiteur.get("/items", params={"tri": tri})
+
+    assert parametres(faux_backend)["tri"] == tri
+    assert f'<option value="{tri}" selected>{libelle}</option>' in page.text
+    assert tri_selectionne(page.text) == [tri]
+
+
+def test_ac_02_11_trier_sans_recherche(visiteur: TestClient, faux_backend: FauxBackend) -> None:
+    # L'ordre du backend est affiché tel quel.
+    faux_backend.repond("GET", "/items", [annonce(2), annonce(3), annonce(1)])
+
+    # Le formulaire envoie aussi le champ de recherche, vide.
+    page = visiteur.get("/items", params={"q": "", "tri": "prix_croissant"})
+
+    assert parametres(faux_backend)["tri"] == "prix_croissant"
+    assert "q" not in parametres(faux_backend)
+    assert titres(page.text) == ["Objet 2", "Objet 3", "Objet 1"]
+
+
+def test_ac_02_12_le_formulaire_garde_la_recherche_et_le_tri(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", [annonce()])
+
+    page = visiteur.get("/items", params={"q": "vélo", "tri": "meilleure_note"})
+
+    envoyes = parametres(faux_backend)
+    assert (envoyes["q"], envoyes["tri"]) == ("vélo", "meilleure_note")
+    # Le champ et la liste sont dans le même formulaire : ils partent ensemble.
+    [formulaire] = re.findall(r'<form method="get" action="/items".*?</form>', page.text, re.S)
+    assert 'value="vélo"' in champ_recherche(formulaire)
+    assert tri_selectionne(formulaire) == ["meilleure_note"]
+
+
+def test_une_recherche_trop_longue_garde_le_tri(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", {"detail": []}, 422)
+
+    page = visiteur.get("/items", params={"q": "a" * 121, "tri": "prix_croissant"})
+
+    assert tri_selectionne(page.text) == ["prix_croissant"]
+
+
+@pytest.mark.parametrize("tri", ["xyz", "", '"><script>'])
+def test_ac_02_13_un_tri_inconnu_affiche_l_ordre_par_defaut(
+    visiteur: TestClient, faux_backend: FauxBackend, tri: str
+) -> None:
+    faux_backend.repond("GET", "/items", [annonce(1), annonce(2)])
+
+    page = visiteur.get("/items", params={"tri": tri})
+
+    assert page.status_code == 200
+    assert "tri" not in parametres(faux_backend)
+    assert titres(page.text) == ["Objet 1", "Objet 2"]
+    assert tri_selectionne(page.text) == []  # la première option : « Les plus récentes »
+    assert 'role="alert"' not in page.text

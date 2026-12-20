@@ -128,10 +128,15 @@ class ApiClient:
 
     # --- items -----------------------------------------------------------
 
-    def list_items(self, *, q: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+    def list_items(
+        self, *, q: str | None = None, tri: str | None = None, limit: int = 20
+    ) -> list[dict[str, Any]]:
         params: dict[str, Any] = {"limit": limit}
+        # Une valeur vide n'est pas envoyée : le backend refuserait un tri vide.
         if q:
             params["q"] = q
+        if tri:
+            params["tri"] = tri
         return self._send("GET", "/items", params=params)
 
     def get_item(self, item_id: int) -> dict[str, Any]:

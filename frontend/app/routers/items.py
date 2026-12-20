@@ -9,13 +9,22 @@ from app.templating import templates
 
 router = APIRouter()
 
+# Les tris que le backend accepte, et leur libellé. Sans tri : les plus récentes d'abord.
+TRIS = {
+    "prix_croissant": "Prix croissant",
+    "prix_decroissant": "Prix décroissant",
+    "meilleure_note": "Meilleure note",
+}
+
 
 @router.get("/items", response_class=HTMLResponse)
-def list_items_page(request: Request, q: str = "") -> HTMLResponse:
+def list_items_page(request: Request, q: str = "", tri: str = "") -> HTMLResponse:
     recherche = q.strip()
-    contexte: dict[str, Any] = {"saisie": q, "recherche": recherche}
+    if tri not in TRIS:
+        tri = ""  # une adresse abîmée revient à l'ordre par défaut
+    contexte: dict[str, Any] = {"saisie": q, "recherche": recherche, "tri": tri, "tris": TRIS}
     try:
-        items = api_client.list_items(q=recherche)
+        items = api_client.list_items(q=recherche, tri=tri)
     except ApiError as exc:
         if exc.status_code != 422:
             raise  # le gestionnaire global s'en charge

@@ -19,6 +19,15 @@
     <input type="search" id="q" name="q" value="{{ saisie }}"
            {% if trop_longue %}aria-invalid="true" aria-describedby="erreur-recherche"{% endif %}>
   </div>
+  <div class="sort-field">
+    <label for="tri">Trier par</label>
+    <select id="tri" name="tri">
+      <option value="">Les plus récentes</option>
+      {% for valeur, libelle in tris.items() %}
+        <option value="{{ valeur }}" {% if valeur == tri %}selected{% endif %}>{{ libelle }}</option>
+      {% endfor %}
+    </select>
+  </div>
   <button type="submit">Afficher</button>
 </form>
 
