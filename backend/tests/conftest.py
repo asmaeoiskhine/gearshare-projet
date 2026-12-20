@@ -11,7 +11,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import get_db
@@ -26,6 +26,8 @@ def engine() -> Iterator[Engine]:
     if not settings.test_database_url:
         pytest.exit("TEST_DATABASE_URL n'est pas définie : les tests refusent de toucher la base de dev.")
     engine = create_engine(settings.test_database_url)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
     # create_all : uniquement pour les tests. En vrai, ce sont les migrations Alembic qui font foi.
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
@@ -131,6 +133,17 @@ def reservation_active(db: Session, item_velo: Item, bob: User) -> Reservation:
     reservation = Reservation(
         item_id=item_velo.id, borrower_id=bob.id,
         date_debut=date(2026, 9, 1), date_fin=date(2026, 9, 5), statut="active",
+    )
+    db.add(reservation)
+    db.flush()
+    return reservation
+
+
+@pytest.fixture
+def reservation_en_attente(db: Session, item_velo: Item, bob: User) -> Reservation:
+    reservation = Reservation(
+        item_id=item_velo.id, borrower_id=bob.id,
+        date_debut=date(2026, 10, 1), date_fin=date(2026, 10, 5), statut="en_attente",
     )
     db.add(reservation)
     db.flush()
