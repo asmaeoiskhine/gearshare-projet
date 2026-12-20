@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     sql_echo: bool = False
     jwt_secret: str
     jwt_expire_minutes: int = 60
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    frontend_base_url: str = "http://localhost:8080"
 
 
 settings = Settings()

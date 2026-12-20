@@ -27,6 +27,8 @@ def _reservation(
         ("active", "en_attente"),
         ("en_attente", "active"),
         ("en_attente", "en_attente"),
+        ("a_payer", "active"),
+        ("active", "a_payer"),
     ],
 )
 def test_la_base_refuse_les_creneaux_actifs_ou_en_attente_qui_se_chevauchent(

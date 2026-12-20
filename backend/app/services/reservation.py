@@ -71,7 +71,7 @@ class ReservationService:
             raise AccesRefuse("Seul le propriétaire du matériel peut accepter cette demande")
         if reservation.statut != "en_attente":
             raise ConflitMetier("Seule une demande en attente peut être acceptée")
-        reservation.statut = "active"
+        reservation.statut = "a_payer"
         return self.reservations.save(reservation)
 
     def refuser(self, reservation_id: int, *, current_user_id: int) -> Reservation:

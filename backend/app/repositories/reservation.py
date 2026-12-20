@@ -15,6 +15,13 @@ class ReservationRepository:
     def get(self, reservation_id: int) -> Reservation | None:
         return self.db.get(Reservation, reservation_id)
 
+    def get_for_update(self, reservation_id: int) -> Reservation | None:
+        return self.db.scalar(
+            select(Reservation)
+            .where(Reservation.id == reservation_id)
+            .with_for_update()
+        )
+
     def list_all(self, *, item_id: int | None = None, skip: int = 0, limit: int = 20) -> list[Reservation]:
         # selectinload : l'avis de chaque réservation est chargé en une requête (pas de N+1)
         stmt = select(Reservation).options(selectinload(Reservation.avis))
@@ -33,7 +40,7 @@ class ReservationRepository:
         """
         stmt = select(Reservation).where(
             Reservation.item_id == item_id,
-            Reservation.statut.in_(("en_attente", "active")),
+            Reservation.statut.in_(("en_attente", "a_payer", "active")),
             Reservation.date_debut < fin,
             Reservation.date_fin > debut,
         )

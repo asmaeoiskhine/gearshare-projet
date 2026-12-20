@@ -10,23 +10,24 @@ from app.models.base import Base
 if TYPE_CHECKING:
     from app.models.avis import Avis
     from app.models.item import Item
+    from app.models.payment import Payment
     from app.models.user import User
 
-STATUTS = ("en_attente", "active", "refusee", "annulee", "terminee")
+STATUTS = ("en_attente", "a_payer", "active", "refusee", "annulee", "terminee")
 
 
 class Reservation(Base):
     __tablename__ = "reservations"
     __table_args__ = (
         CheckConstraint(
-            "statut IN ('en_attente', 'active', 'refusee', 'annulee', 'terminee')",
+            "statut IN ('en_attente', 'a_payer', 'active', 'refusee', 'annulee', 'terminee')",
             name="statut",
         ),
         CheckConstraint("date_fin > date_debut", name="dates"),
         ExcludeConstraint(
             ("item_id", "="),
             (text("daterange(date_debut, date_fin, '[)')"), "&&"),
-            where=text("statut IN ('en_attente', 'active')"),
+            where=text("statut IN ('en_attente', 'a_payer', 'active')"),
             name="ex_reservations_item_creneau",
             using="gist",
         ),
@@ -58,4 +59,7 @@ class Reservation(Base):
     # un seul avis par réservation (uselist=False) ; supprimé avec la réservation
     avis: Mapped["Avis | None"] = relationship(
         back_populates="reservation", uselist=False, passive_deletes=True
+    )
+    paiements: Mapped[list["Payment"]] = relationship(
+        back_populates="reservation", cascade="all, delete-orphan"
     )

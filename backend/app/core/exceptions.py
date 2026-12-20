@@ -22,3 +22,11 @@ class AccesRefuse(DomainError):
 
 class EmailDejaUtilise(DomainError):
     """Un compte existe déjà avec cet email (inscription ou changement d'email)."""
+
+
+class PaiementIndisponible(DomainError):
+    """Le prestataire de paiement ne peut pas traiter la demande."""
+
+
+class WebhookInvalide(DomainError):
+    """Le webhook ne correspond pas à un événement Stripe valide."""

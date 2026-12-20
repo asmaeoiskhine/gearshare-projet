@@ -30,7 +30,7 @@ class ReservationRead(BaseModel):
     borrower_id: int
     date_debut: date
     date_fin: date
-    statut: Literal["en_attente", "active", "refusee", "annulee", "terminee"]
+    statut: Literal["en_attente", "a_payer", "active", "refusee", "annulee", "terminee"]
     avis: AvisResume | None = None  # l'avis de l'emprunteur (sa note), s'il en a laissé un
 
 

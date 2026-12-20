@@ -142,6 +142,12 @@ class ApiClient:
             "PATCH", f"/reservations/{reservation_id}", token=token, json={"statut": statut}
         )
 
+    def create_payment_checkout(self, token: str | None, reservation_id: int) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/reservations/{reservation_id}/paiement",
+            token=token,
+        )
 
     # --- avis (feature avis) ------------------------------------------------
 
