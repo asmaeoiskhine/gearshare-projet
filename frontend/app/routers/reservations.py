@@ -51,10 +51,15 @@ def changer_statut(
     except ApiError as exc:
         if exc.status_code != 409:
             raise  # 401, 403, 404... : le gestionnaire global s'en charge
-        # 409 : la réservation n'est plus active (déjà annulée, déjà terminée...)
+        if statut in ("active", "refusee"):
+            return RedirectResponse(f"/items/{item_id}?demande=impossible", status_code=303)
         if statut == "terminee":
             return RedirectResponse(f"/items/{item_id}?cloture=impossible", status_code=303)
         return RedirectResponse(f"/items/{item_id}?annulation=deja", status_code=303)
+    if statut == "active":
+        return RedirectResponse(f"/items/{item_id}?demande=acceptee", status_code=303)
+    if statut == "refusee":
+        return RedirectResponse(f"/items/{item_id}?demande=refusee", status_code=303)
     if statut == "terminee":
         return RedirectResponse(f"/items/{item_id}?cloture=ok", status_code=303)
     return RedirectResponse(f"/items/{item_id}?annulation=ok", status_code=303)

@@ -3,7 +3,11 @@
 {% block title %}Proposer un objet — GearShare{% endblock %}
 
 {% block content %}
+<p class="breadcrumbs"><a href="/items">Explorer</a> / Proposer un objet</p>
+<section class="form-card">
+<p class="eyebrow">Faire circuler les bonnes idées</p>
 <h1>Proposer un objet</h1>
+<p class="form-intro">Ajoutez les informations utiles pour que les autres membres puissent le réserver en confiance.</p>
 
 {% if erreurs %}
   <div class="alerte alerte-erreur">
@@ -27,7 +31,7 @@
   <input type="number" id="tarif_jour" name="tarif_jour" required min="0.01" step="0.01"
          value="{{ saisie.tarif_jour or '' }}">
 
-  <label>
+  <label class="checkbox-label">
     <input type="checkbox" name="disponible"
            {% if saisie.disponible is not defined or saisie.disponible %}checked{% endif %}>
     Disponible
@@ -36,5 +40,6 @@
   <button type="submit">Publier</button>
 </form>
 
-<p><a href="/items">Retour à la liste</a></p>
+<p><a href="/items">← Retour au catalogue</a></p>
+</section>
 {% endblock %}

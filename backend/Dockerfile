@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir --default-timeout=120 --retries 10 -r requirement
 COPY alembic.ini .
 COPY alembic ./alembic
 COPY app ./app
+COPY scripts ./scripts
 
 EXPOSE 8000
 

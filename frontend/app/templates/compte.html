@@ -25,9 +25,12 @@
   <p class="alerte alerte-succes">Votre nom est à jour.</p>
 {% endif %}
 
-<p><strong>Nom affiché :</strong> {{ compte.display_name }}</p>
-<p><strong>Email :</strong> {{ compte.email }}</p>
+<section class="account-card">
+  <p><strong>Nom affiché :</strong> {{ compte.display_name }}</p>
+  <p><strong>Email :</strong> {{ compte.email }}</p>
+</section>
 
+<section class="account-card">
 <h2>Changer mon mot de passe</h2>
 {{ alertes("mot-de-passe") }}
 <form method="post" action="/compte/mot-de-passe">
@@ -43,7 +46,9 @@
   <button type="submit">Changer le mot de passe</button>
 </form>
 <p>Vous devrez vous reconnecter sur tous vos appareils.</p>
+</section>
 
+<section class="account-card">
 <h2>Changer mon email</h2>
 {{ alertes("email") }}
 <form method="post" action="/compte/email">
@@ -55,7 +60,9 @@
          autocomplete="current-password" maxlength="128" required>
   <button type="submit">Changer l'email</button>
 </form>
+</section>
 
+<section class="account-card">
 <h2>Changer mon nom affiché</h2>
 {{ alertes("nom") }}
 <form method="post" action="/compte/nom">
@@ -66,4 +73,5 @@
          required>
   <button type="submit">Changer le nom</button>
 </form>
+</section>
 {% endblock %}
