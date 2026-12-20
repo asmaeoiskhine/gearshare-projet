@@ -17,11 +17,20 @@ NOM_COMPTE_SUPPRIME = "Utilisateur supprimé"
 
 
 @dataclass(frozen=True)
+class ObjetReserve:
+    id: int
+    titre: str
+
+
+@dataclass(frozen=True)
 class ReservationBloquante:
-    """Une réservation à régler avant de pouvoir supprimer son compte."""
+    """Une réservation à régler avant de pouvoir supprimer son compte.
+
+    Seulement des valeurs, aucun modèle SQLAlchemy : le refus annule la transaction, et un modèle
+    ne serait plus lisible au moment de construire la réponse."""
 
     id: int
-    item: Item
+    item: ObjetReserve
     date_debut: date
     date_fin: date
     statut: str
@@ -67,7 +76,7 @@ class SuppressionCompteService:
                 [
                     ReservationBloquante(
                         id=r.id,
-                        item=r.item,
+                        item=ObjetReserve(id=r.item.id, titre=r.item.titre),
                         date_debut=r.date_debut,
                         date_fin=r.date_fin,
                         statut=statut_affiche(r, aujourdhui),

@@ -10,18 +10,20 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user_ecriture
+from app.api.deps import get_current_user_ecriture, get_db
 from app.core.exceptions import (
     CompteSupprime,
     ConflitMetier,
     RessourceIntrouvable,
     SuppressionBloquee,
 )
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password
+from app.main import app
 from app.models import Item, Reservation, User
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
@@ -282,3 +284,25 @@ def test_deux_suppressions_simultanees_du_meme_compte(engine: Engine, ids: Ids) 
 
         with pytest.raises(CompteSupprime):
             supprimer_compte(seconde, ids.preteur)
+
+
+def test_la_liste_de_ce_qui_bloque_est_lisible_apres_le_rollback(
+    engine: Engine, ids: Ids, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Avec le vrai get_db : le refus annule la transaction avant la construction de la réponse."""
+    with Session(engine) as session:
+        session.get(Reservation, ids.demande).statut = "a_payer"
+        session.commit()
+    monkeypatch.setattr("app.api.deps.SessionLocal", lambda: Session(engine))
+    assert get_db not in app.dependency_overrides
+
+    with TestClient(app) as client:
+        response = client.request(
+            "DELETE", "/auth/me",
+            headers={"Authorization": f"Bearer {create_access_token(ids.preteur, 0)}"},
+            json={"current_password": MOT_DE_PASSE, "confirmation": True},
+        )
+
+    assert response.status_code == 409
+    (bloquante,) = response.json()["reservations"]
+    assert bloquante["item"] == {"id": ids.item, "titre": "Tente"}

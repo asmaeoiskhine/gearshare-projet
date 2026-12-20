@@ -20,6 +20,7 @@
 | PATCH /reservations/{id} (accepter, refuser, clôturer) | le propriétaire (sinon 403)  |
 | POST /reservations/{id}/paiement    | l'emprunteur (sinon 403)                        |
 | GET /auth/me                        | connecté                                        |
+| DELETE /auth/me                     | connecté ; seulement son propre compte          |
 
 Les avis, les créneaux, les actions, les prêts et les emprunts sont testés dans
 test_feature_mes_reservations.py. Qui peut faire quoi selon le statut d'une réservation :

@@ -103,6 +103,28 @@ class EmpruntRead(BaseModel):
     avis: AvisDuPretRead | None
 
 
+class ReservationBloquanteRead(BaseModel):
+    """Une réservation à régler avant de supprimer son compte. Sans le nom de l'autre personne."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    item: ItemResume
+    date_debut: date
+    date_fin: date
+    statut: StatutAffiche
+    role: Literal["preteur", "emprunteur"]
+
+
+class SuppressionRefusee(BaseModel):
+    """Réponse 409 de DELETE /auth/me. `detail` reste un texte, comme pour les autres erreurs."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    detail: str
+    reservations: list[ReservationBloquanteRead]
+
+
 class ReservationStatutUpdate(BaseModel):
     """Corps de PATCH /reservations/{id} : traiter, annuler ou clôturer une réservation.
 
