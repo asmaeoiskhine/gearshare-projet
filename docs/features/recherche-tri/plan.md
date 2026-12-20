@@ -359,6 +359,25 @@ Supprimer les objets d'essai :
 docker compose exec db psql -U gearshare -d gearshare -c "DELETE FROM items WHERE titre LIKE 'Essai tri %'"
 ```
 
+### Résultat de la recette
+
+Faite dans le navigateur par Asmae le 2026-12-20. Les 11 vérifications sont OK :
+
+- pages « précédent » et « suivant » ;
+- objets indisponibles à la fin ;
+- recherche dans la description ;
+- tri conservé entre les pages ;
+- retour à la première page ;
+- objets sans avis à la fin ;
+- message sans résultat ;
+- « % » et espaces ;
+- adresses invalides ;
+- contour au clavier sur la liste des tris ;
+- écran étroit.
+
+**Métrique « avant »** : 0 % sur la base de développement le 2026-12-20, un chiffre sans valeur réelle
+car il ne reflète pas l'usage de GearShare.
+
 ## 7. Corrections après relecture
 
 Relecture de toute la branche par l'agent relecteur : aucune faille de sécurité et aucun défaut
