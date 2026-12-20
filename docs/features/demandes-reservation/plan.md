@@ -231,11 +231,14 @@ Décisions techniques proposées :
 1. Se connecter avec Alice (propriétaire) et Bob (emprunteur).
 2. En Bob, demander le vélo d'Alice sur un créneau libre : la page affiche « en attente ».
 3. Envoyer une seconde demande qui chevauche le créneau, depuis Carol : elle est refusée.
-4. En Carol, tenter d'accepter ou refuser la demande de Bob : accès refusé, statut inchangé.
+4. En Carol, la page ne propose aucun bouton sur la demande de Bob. Dans
+   `http://localhost:8000/docs`, avec son compte, tenter de l'accepter puis de la refuser : 403,
+   statut inchangé.
 5. En Alice, refuser la demande de Bob : le statut devient « refusée » et le créneau redevient
    disponible.
-6. Refaire une demande depuis Bob, puis l'accepter depuis Alice : le statut devient « active ».
-7. Annuler la demande en attente comme emprunteur, puis vérifier qu'un autre utilisateur ne
-   peut pas l'annuler à sa place.
+6. Refaire une demande depuis Bob, puis l'accepter depuis Alice : le statut devient
+   « Paiement requis ». Après le paiement de Bob, la réservation est confirmée.
+7. Envoyer une autre demande depuis Bob. En Carol, tenter de l'annuler dans `/docs` : 403. Puis la
+   retirer en Bob avec « Retirer la demande ».
 8. Rejouer l'annulation et la clôture d'une réservation active, puis vérifier qu'une réservation
    terminée ne bloque pas son créneau.

@@ -101,8 +101,8 @@ AC-02.1  Given deux de mes objets ont chacun plusieurs réservations
                pour chacune je vois le nom affiché de l'emprunteur, les dates
                et le statut
 
-AC-02.2  Given mes objets ont des réservations à venir, en cours, à clôturer,
-         terminées et annulées
+AC-02.2  Given mes objets ont des réservations dans chacun des huit statuts
+         du tableau ci-dessus
          When  j'ouvre « Mes prêts »
          Then  toutes sont affichées, chacune avec le statut du tableau ci-dessus
 
@@ -150,7 +150,7 @@ AC-03.1  Given j'ai réservé des objets de plusieurs propriétaires
          Then  je vois chaque réservation avec l'objet, le nom affiché du propriétaire,
                les dates et le statut
 
-AC-03.2  Given j'ai des réservations à venir, en cours, à clôturer, terminées et annulées
+AC-03.2  Given j'ai des réservations dans chacun des huit statuts du tableau ci-dessus
          When  j'ouvre « Mes emprunts »
          Then  toutes sont affichées, chacune avec le statut du tableau ci-dessus
 

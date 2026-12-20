@@ -69,8 +69,8 @@ Constatés en lançant les tests sur une copie fusionnée jetable, ou en lisant 
 
 - `regles_reservation.py` reçoit `verifier_acceptation`, `verifier_refus` et `verifier_paiement`, avec
   les règles et les messages de `main`. `ReservationService` et `PaymentService` les appellent.
-- `verifier_annulation` : 403 si l'utilisateur n'est pas concerné, 403 si le propriétaire annule une
-  demande en attente (il doit la refuser), puis 409 si le statut n'est ni `en_attente` ni `active`.
+- `verifier_annulation`, dans l'ordre de `main` : 403 si un autre que l'emprunteur annule une demande en
+  attente (le propriétaire doit la refuser), 403 si l'utilisateur n'est pas concerné, puis 409 si le statut n'est ni `en_attente` ni `active`.
 - `GET /items/{id}/creneaux` renvoie en plus `peut_accepter`, `peut_refuser` et `peut_payer`.
 - `peut_payer` ne dépend que de l'emprunteur et du statut. Il n'appelle pas Stripe : si les clés
   manquent, le clic répond 503, comme aujourd'hui.
@@ -143,3 +143,22 @@ Toutes les propositions ont été acceptées par Asmae le 2026-12-20.
   Sans clés Stripe, **le paiement a été simulé en SQL** ; sans clés, le bouton répond bien 503.
 - **Reste à faire dans un navigateur** : la recette de la section 5, avec un vrai paiement de test, et
   un coup d'œil à la mise en page, que les tests ne vérifient pas.
+
+## 9. Corrections après relecture
+
+Le 2026-12-20, l'agent relecteur a comparé la branche à `main`. Il n'a trouvé aucun défaut bloquant ni
+important, mais huit défauts mineurs. Asmae a choisi d'en corriger quatre maintenant. Ces corrections
+n'ont pas été vérifiées sur une copie cassée du code.
+
+| N° | Défaut trouvé | Suite |
+|---|---|---|
+| 1 | Page d'un objet : colonne vide pour le propriétaire, et titre « Demander cet objet » sur un objet indisponible | Corrigé : une seule colonne sans panneau, titre « Objet indisponible » |
+| 2 | Le test des actions acceptait 403 ou 409 : une inversion entre « pas le droit » et « mauvais statut » passait inaperçue | Corrigé : le code exact est vérifié |
+| 3 | AC-05.12 et AC-05.13 sont testés, mais sans leur numéro dans le nom des tests ni dans le tableau de `plan.md` | Non corrigé, pour plus tard |
+| 4 | AC-05.4 cite « refusée », mais ses tests ne couvrent que « terminée » et « annulée » | Non corrigé, pour plus tard |
+| 5 | Frontend : un paiement refusé (409) ou Stripe indisponible (503) n'est pas testé | Non corrigé, pour plus tard |
+| 6 | Le test du visiteur ne vérifie pas l'adresse du lien de connexion | Non corrigé, pour plus tard |
+| 7 | Un tiers qui annule une demande en attente recevait un autre message que sur `main` | Corrigé : même ordre et même message que `main` |
+| 8 | Recettes pas à jour (acceptation, paiement, boutons de Carol), AC-02.2 et AC-03.2 limités à cinq statuts | Corrigé dans les deux plans et la fiche |
+
+**Tests après corrections** : 513 backend et 71 frontend, tous verts.
