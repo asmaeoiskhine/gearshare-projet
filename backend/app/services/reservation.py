@@ -84,6 +84,13 @@ class ReservationService:
             raise RessourceIntrouvable(f"Réservation {reservation_id} introuvable")
         return reservation
 
+    def _get_pour_modifier(self, reservation_id: int) -> Reservation:
+        # Verrouillée et relue : le statut vérifié est encore vrai au moment de l'écriture.
+        reservation = self.reservations.get_for_update(reservation_id)
+        if reservation is None:
+            raise RessourceIntrouvable(f"Réservation {reservation_id} introuvable")
+        return reservation
+
     def consulter(self, reservation_id: int, *, current_user_id: int) -> Reservation:
         reservation = self._get(reservation_id)
         if not est_concerne(reservation, current_user_id):
@@ -155,7 +162,7 @@ class ReservationService:
         ]
 
     def creer(self, *, item_id: int, borrower_id: int, debut: date, fin: date) -> Reservation:
-        item = self.items.get(item_id)
+        item = self.items.get_for_share(item_id)
         if item is None:
             raise RessourceIntrouvable(f"Item {item_id} introuvable")
         verifier_reservation(item, borrower_id)
@@ -178,27 +185,27 @@ class ReservationService:
             raise
 
     def annuler(self, reservation_id: int, *, current_user_id: int) -> Reservation:
-        reservation = self._get(reservation_id)
+        reservation = self._get_pour_modifier(reservation_id)
         verifier_annulation(reservation, current_user_id)
         reservation.statut = "annulee"
         return self.reservations.save(reservation)
 
     def accepter(self, reservation_id: int, *, current_user_id: int) -> Reservation:
         """Accepter ne confirme pas le prêt : il reste à payer (feature paiement-stripe)."""
-        reservation = self._get(reservation_id)
+        reservation = self._get_pour_modifier(reservation_id)
         verifier_acceptation(reservation, current_user_id)
         reservation.statut = "a_payer"
         return self.reservations.save(reservation)
 
     def refuser(self, reservation_id: int, *, current_user_id: int) -> Reservation:
-        reservation = self._get(reservation_id)
+        reservation = self._get_pour_modifier(reservation_id)
         verifier_refus(reservation, current_user_id)
         reservation.statut = "refusee"
         return self.reservations.save(reservation)
 
     def terminer(self, reservation_id: int, *, current_user_id: int) -> Reservation:
         """Clôturer le prêt : le matériel est revenu (prérequis de la feature avis)."""
-        reservation = self._get(reservation_id)
+        reservation = self._get_pour_modifier(reservation_id)
         verifier_cloture(reservation, current_user_id)
         reservation.statut = "terminee"
         return self.reservations.save(reservation)

@@ -14,6 +14,17 @@ class ItemRepository:
     def get(self, item_id: int) -> Item | None:
         return self.db.get(Item, item_id)
 
+    def get_for_share(self, item_id: int) -> Item | None:
+        """Relit l'item et son propriétaire, et empêche l'item d'être supprimé ou retiré jusqu'à
+        la fin de la transaction. Le propriétaire n'est pas verrouillé."""
+        return self.db.scalar(
+            select(Item)
+            .where(Item.id == item_id)
+            .options(selectinload(Item.owner))
+            .with_for_update(read=True, of=Item)
+            .execution_options(populate_existing=True)
+        )
+
     def list_all(
         self,
         *,

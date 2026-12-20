@@ -26,10 +26,13 @@ class UserRepository:
         self.db.refresh(user)
         return user
 
-    def verrouiller(self, user: User) -> None:
+    def verrouiller(self, user: User, *, partage: bool = False) -> None:
         """Relit l'utilisateur (SELECT ... FOR UPDATE) et bloque les autres modifications
-        de son compte jusqu'à la fin de la transaction."""
-        self.db.refresh(user, with_for_update=True)
+        de son compte jusqu'à la fin de la transaction.
+
+        partage=True (FOR SHARE) : plusieurs requêtes du même utilisateur peuvent avancer
+        ensemble, mais son compte ne peut pas changer pendant ce temps."""
+        self.db.refresh(user, with_for_update={"read": partage})
 
     def update(self, user: User, *, couper_sessions: bool = False, **valeurs: Any) -> User:
         # Les attributs changent DANS le savepoint : begin_nested() envoie d'abord les

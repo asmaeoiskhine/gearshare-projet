@@ -17,10 +17,13 @@ class ReservationRepository:
         return self.db.get(Reservation, reservation_id)
 
     def get_for_update(self, reservation_id: int) -> Reservation | None:
+        """Verrouille la réservation et la relit : sans populate_existing, SQLAlchemy rendrait
+        l'objet déjà en mémoire avec son ancien statut."""
         return self.db.scalar(
             select(Reservation)
             .where(Reservation.id == reservation_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
 
     def list_concernant(

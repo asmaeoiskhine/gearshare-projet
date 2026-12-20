@@ -44,6 +44,9 @@ docker compose run --rm migrate            # appliquer les migrations
 - Validation dans les schémas Pydantic, avec `extra="forbid"` sur les schémas d'entrée.
 - Une règle qui peut l'être est aussi garantie par la base, avec une contrainte nommée.
 - Pas de N+1 : `selectinload` sur les relations affichées dans une liste.
+- Verrous : toujours dans l'ordre `users`, `items`, `reservations`, `payments`. Une route qui
+  écrit pour l'utilisateur connecté prend `CurrentUserEcriture` (`api/deps.py`), sauf celles de
+  `CompteService`, qui verrouille déjà le compte.
 - Toute migration générée est relue avant d'être appliquée, avec un `downgrade()` qui marche.
 - Un test par critère d'acceptation : `test_ac_<story>_<critère>_<description>`.
 - Fixtures dans `tests/conftest.py` : `client` (anonyme), `client_alice`, `client_bob`,

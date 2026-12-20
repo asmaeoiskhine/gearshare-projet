@@ -24,6 +24,13 @@ class EmailDejaUtilise(DomainError):
     """Un compte existe déjà avec cet email (inscription ou changement d'email)."""
 
 
+class CompteSupprime(DomainError):
+    """Le compte a été supprimé pendant la requête : l'utilisateur n'est plus connecté."""
+
+    def __init__(self) -> None:
+        super().__init__("Identifiants invalides")
+
+
 class PaiementIndisponible(DomainError):
     """Le prestataire de paiement ne peut pas traiter la demande."""
 

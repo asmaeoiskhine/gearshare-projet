@@ -72,3 +72,18 @@ def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_current_user_ecriture(user: CurrentUser, db: DbSession) -> User:
+    """Comme get_current_user, et le compte ne peut pas être supprimé pendant la requête.
+
+    À ne pas utiliser si la route prend ensuite le compte en FOR UPDATE (CompteService) : deux
+    requêtes simultanées du même utilisateur se bloqueraient l'une l'autre."""
+    version = user.token_version
+    UserRepository(db).verrouiller(user, partage=True)
+    if user.supprime or user.token_version != version:
+        raise CREDENTIALS_EXCEPTION
+    return user
+
+
+CurrentUserEcriture = Annotated[User, Depends(get_current_user_ecriture)]

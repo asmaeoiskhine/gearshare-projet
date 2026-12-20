@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.exceptions import (
     AccesRefuse,
+    CompteSupprime,
     ConflitMetier,
     DomainError,
     EmailDejaUtilise,
@@ -31,13 +32,15 @@ STATUS_PAR_EXCEPTION: dict[type[DomainError], int] = {
     PaiementIndisponible: 503,
     WebhookInvalide: 400,
     AccesRefuse: 403,
+    CompteSupprime: 401,
 }
 
 
 @app.exception_handler(DomainError)
 def handle_domain_error(request: Request, exc: DomainError) -> JSONResponse:
     status = STATUS_PAR_EXCEPTION.get(type(exc), 400)
-    return JSONResponse(status_code=status, content={"detail": exc.message})
+    headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+    return JSONResponse(status_code=status, content={"detail": exc.message}, headers=headers)
 
 
 @app.exception_handler(RequestValidationError)

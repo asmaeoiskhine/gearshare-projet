@@ -2,7 +2,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
 
-from app.api.deps import Aujourdhui, CurrentUser, DbSession, get_current_user
+from app.api.deps import (
+    Aujourdhui,
+    CurrentUser,
+    CurrentUserEcriture,
+    DbSession,
+    get_current_user,
+)
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
@@ -31,7 +37,7 @@ ReservationId = Annotated[int, Path(ge=1)]
 
 @router.post("", response_model=ReservationRead, status_code=201)
 def create_reservation(
-    payload: ReservationCreate, current_user: CurrentUser, service: ReservationServiceDep
+    payload: ReservationCreate, current_user: CurrentUserEcriture, service: ReservationServiceDep
 ) -> Reservation:
     return service.creer(
         item_id=payload.item_id,

@@ -1,0 +1,139 @@
+"""Feature « Supprimer mon compte » : ce qui se passe quand deux actions se croisent.
+
+Il faut deux vraies transactions, donc de vrais commits : la fixture `db` n'en fait pas.
+Aucun thread : l'ordre des opérations est fixé, le résultat est toujours le même.
+"""
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import Engine, delete
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user_ecriture
+from app.core.exceptions import CompteSupprime, ConflitMetier, RessourceIntrouvable
+from app.core.security import hash_password
+from app.models import Item, Reservation, User
+from app.repositories.item import ItemRepository
+from app.repositories.reservation import ReservationRepository
+from app.repositories.user import UserRepository
+from app.services.compte import CompteService
+from app.services.reservation import ReservationService
+from tests.test_feature_supprimer_compte import MOT_DE_PASSE, marquer_supprime
+
+
+@dataclass(frozen=True)
+class Ids:
+    preteur: int
+    emprunteur: int
+    item: int
+    demande: int
+
+
+@pytest.fixture
+def ids(engine: Engine) -> Iterator[Ids]:
+    """Emma prête une tente. Fred l'a demandée, la demande est en attente."""
+    condensat = hash_password(MOT_DE_PASSE, iterations=1_000)
+    with Session(engine) as session:
+        emma = User(email="emma@esiee.fr", display_name="Emma", password_hash=condensat)
+        fred = User(email="fred@esiee.fr", display_name="Fred", password_hash=condensat)
+        session.add_all([emma, fred])
+        session.flush()
+        tente = Item(owner_id=emma.id, titre="Tente", tarif_jour=Decimal("5.00"))
+        session.add(tente)
+        session.flush()
+        demande = Reservation(
+            item_id=tente.id, borrower_id=fred.id,
+            date_debut=date(2026, 10, 1), date_fin=date(2026, 10, 5),
+        )
+        session.add(demande)
+        session.commit()
+        ids = Ids(emma.id, fred.id, tente.id, demande.id)
+    yield ids
+    with Session(engine) as session:
+        session.execute(delete(Item).where(Item.owner_id == ids.preteur))  # et ses réservations
+        session.execute(delete(User).where(User.id.in_([ids.preteur, ids.emprunteur])))
+        session.commit()
+
+
+def reservations(session: Session) -> ReservationService:
+    return ReservationService(ReservationRepository(session), ItemRepository(session))
+
+
+def test_accepter_relit_la_demande_apres_un_refus_concurrent(engine: Engine, ids: Ids) -> None:
+    with Session(engine) as lente, Session(engine) as rapide:
+        lente.get(Reservation, ids.demande)  # lue « en attente »
+        reservations(rapide).refuser(ids.demande, current_user_id=ids.preteur)
+        rapide.commit()
+
+        with pytest.raises(ConflitMetier):
+            reservations(lente).accepter(ids.demande, current_user_id=ids.preteur)
+
+    with Session(engine) as session:
+        assert session.get(Reservation, ids.demande).statut == "refusee"
+
+
+def reserver(session: Session, ids: Ids) -> Reservation:
+    return reservations(session).creer(
+        item_id=ids.item, borrower_id=ids.emprunteur,
+        debut=date(2026, 11, 1), fin=date(2026, 11, 3),
+    )
+
+
+def test_reserver_relit_l_objet_et_son_proprietaire(engine: Engine, ids: Ids) -> None:
+    with Session(engine) as lente, Session(engine) as rapide:
+        assert lente.get(Item, ids.item).owner.supprime is False  # lus avant la suppression
+        marquer_supprime(rapide, rapide.get(User, ids.preteur))
+        rapide.commit()
+
+        with pytest.raises(ConflitMetier, match="n'est plus proposé"):
+            reserver(lente, ids)
+
+
+def test_reserver_un_objet_efface_entre_temps_leve_introuvable(engine: Engine, ids: Ids) -> None:
+    with Session(engine) as lente, Session(engine) as rapide:
+        lente.get(Item, ids.item)
+        rapide.delete(rapide.get(Item, ids.item))
+        rapide.commit()
+
+        with pytest.raises(RessourceIntrouvable):
+            reserver(lente, ids)
+
+
+def test_une_ecriture_en_cours_d_un_compte_supprime_est_refusee(engine: Engine, ids: Ids) -> None:
+    with Session(engine) as lente, Session(engine) as rapide:
+        lu_avant = lente.get(User, ids.preteur)
+        marquer_supprime(rapide, rapide.get(User, ids.preteur))
+        rapide.commit()
+
+        with pytest.raises(HTTPException) as refus:
+            get_current_user_ecriture(lu_avant, lente)
+
+    assert refus.value.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "changer",
+    [
+        lambda service, user: service.changer_nom(user, nom="Emma"),
+        lambda service, user: service.changer_etablissement(user, establishment="ESIEE"),
+    ],
+    ids=["nom", "etablissement"],
+)
+def test_changer_son_nom_ou_son_etablissement_apres_suppression_est_refuse(
+    engine: Engine, ids: Ids, changer: Callable
+) -> None:
+    with Session(engine) as lente, Session(engine) as rapide:
+        lu_avant = lente.get(User, ids.preteur)
+        marquer_supprime(rapide, rapide.get(User, ids.preteur))
+        rapide.commit()
+
+        with pytest.raises(CompteSupprime):
+            changer(CompteService(UserRepository(lente)), lu_avant)
+
+    with Session(engine) as session:
+        user = session.get(User, ids.preteur)
+        assert (user.display_name, user.establishment) == ("Utilisateur supprimé", None)
