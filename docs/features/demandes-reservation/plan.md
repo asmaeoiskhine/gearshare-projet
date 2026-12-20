@@ -23,8 +23,10 @@ Décisions proposées dans la fiche :
 - Les statuts `annulee`, `refusee` et `terminee` ne peuvent pas être réouverts.
 - La règle actuelle d'annulation d'une réservation `active` reste inchangée : emprunteur ou
   propriétaire. Seul le propriétaire peut la clôturer (`terminee`).
-- Les réservations restent consultables par les utilisateurs connectés comme aujourd'hui.
-  L'interface ne déduit pas l'identité ; le backend reste l'autorité sur les actions.
+- Une réservation n'est consultable que par l'emprunteur et le propriétaire ; les autres
+  utilisateurs connectés voient les dates et le statut, sans l'emprunteur. Le backend indique les
+  actions permises et refuse les autres (modifié à l'intégration de
+  [mes-reservations](../mes-reservations/integration.md)).
 
 Décisions techniques proposées :
 
@@ -166,8 +168,8 @@ Décisions techniques proposées :
   - Après l'envoi d'une demande, rediriger en 303 avec un message indiquant qu'elle attend la
     réponse du prêteur.
   - Afficher les statuts existants ; sur une demande en attente, afficher les formulaires
-    accepter, refuser et annuler. Comme le frontend ne connaît pas l'identité, le backend
-    décide si l'action est autorisée.
+    accepter, refuser et annuler seulement si le backend indique que l'action est permise
+    (`peut_accepter`, `peut_refuser`, `peut_annuler`).
   - Afficher les messages de succès et de conflit après une transition. Conserver les
     formulaires d'annulation active et de clôture d'un prêt.
   - Ne pas ajouter de logique métier, d'appel HTTP hors de `api_client.py`, de JavaScript ou

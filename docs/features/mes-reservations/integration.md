@@ -40,14 +40,14 @@ Constatés en lançant les tests sur une copie fusionnée jetable, ou en lisant 
 
 | Statut en base | Statut affiché | Libellé | Occupe le créneau |
 |---|---|---|---|
-| `en_attente` | `en_attente` | en attente | oui |
-| `a_payer` | `a_payer` | paiement requis | oui |
-| `active`, avant le début | `a_venir` | à venir | oui |
-| `active`, du début à la fin incluse | `en_cours` | en cours | oui |
-| `active`, fin dépassée | `a_cloturer` | à clôturer | oui |
-| `refusee` | `refusee` | refusée | non |
-| `annulee` | `annulee` | annulée | non |
-| `terminee` | `terminee` | terminée | non |
+| `en_attente` | `en_attente` | En attente | oui |
+| `a_payer` | `a_payer` | Paiement requis | oui |
+| `active`, avant le début | `a_venir` | À venir | oui |
+| `active`, du début à la fin incluse | `en_cours` | En cours | oui |
+| `active`, fin dépassée | `a_cloturer` | À clôturer | oui |
+| `refusee` | `refusee` | Refusée | non |
+| `annulee` | `annulee` | Annulée | non |
+| `terminee` | `terminee` | Terminée | non |
 
 - Les dates ne précisent que le statut `active`. Une demande en attente reste « en attente » même si
   ses dates sont passées : l'expiration est hors périmètre de la fiche demandes-reservation.
@@ -129,3 +129,17 @@ Toutes les propositions ont été acceptées par Asmae le 2026-12-20.
 - Annuler une réservation déjà payée ne rembourse pas : hors périmètre de la fiche paiement-stripe.
 - Accepter et retirer la même demande au même instant : la dernière écriture l'emporte, car ces
   actions ne verrouillent pas la ligne. Ce comportement existe déjà sur `main`.
+
+## 8. Résultat
+
+- **Erreurs 500** : 11 tests ajoutés dans `backend/tests/test_integration_demandes.py` avant la
+  correction. Les 11 échouaient (2 pour accepter et refuser, 3 pour les créneaux, 3 pour « Mes
+  emprunts », 3 pour « Mes prêts »). Ils passent depuis la correction.
+- **Actions** : `test_l_action_annoncee_est_celle_que_l_api_accepte` essaie chaque action, pour chaque
+  statut et chaque personne (AC-05.12 et AC-05.13 compris), et compare `peut_...` à la réponse de l'API.
+- **Tests** : 512 backend et 71 frontend, tous verts.
+- **Parcours complet** joué par script, par Claude, le 2026-12-20, sur une copie Docker isolée : demande,
+  acceptation, clôture, avis, refus et retrait, avec Alice, Bob, Carol et un visiteur. Aucune erreur.
+  Sans clés Stripe, **le paiement a été simulé en SQL** ; sans clés, le bouton répond bien 503.
+- **Reste à faire dans un navigateur** : la recette de la section 5, avec un vrai paiement de test, et
+  un coup d'œil à la mise en page, que les tests ne vérifient pas.

@@ -1,7 +1,10 @@
 # Plan d'implémentation : Mes réservations
 
 **Fiche** : [fiche.md](fiche.md)
-**Statut** : validé
+**Statut** : livré
+
+> Ce plan décrit la feature avant les demandes et le paiement. Ce qui a changé à l'intégration dans
+> `main` (statuts, boutons, messages, page d'un objet, visiteur) est dans [integration.md](integration.md).
 
 ## 1. Rappel du périmètre
 
@@ -393,7 +396,7 @@ La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la 
 | AC-01.2 | – | `test_ac_01_2_le_lien_est_absent_pour_un_visiteur` | R1 | 11 |
 | AC-01.3 | `test_mes_prets_anonyme_renvoie_401`, `test_mes_emprunts_anonyme_renvoie_401` | `test_ac_01_3_la_connexion_ramene_a_la_page_demandee` | R1 | 5, 6, 11 |
 | AC-02.1 | `test_ac_02_1_chaque_objet_une_fois...` | `test_ac_02_1_objets_emprunteurs_dates_statuts` | R8 | 5, 10 |
-| AC-02.2 | `test_ac_02_2_tous_les_statuts...` | `test_ac_02_2_les_cinq_libelles` | R8 | 5, 10 |
+| AC-02.2 | `test_ac_02_2_tous_les_statuts...` | `test_ac_02_2_les_huit_libelles` | R8 | 5, 10 |
 | AC-02.3 | `test_ac_02_3_l_avis_avec_son_commentaire...` | `test_ac_02_3_avis_affiche_ou_absent` | R8 | 5, 10 |
 | AC-02.4 | `test_ac_02_4_un_objet_jamais_reserve...` | `test_ac_02_4_seuls_les_objets_recus_sont_affiches` | R8 | 5, 10 |
 | AC-02.5 | `test_ac_02_5_ordre_des_reservations...` | `test_ac_02_5_la_page_garde_l_ordre` | R8 | 5, 10 |
@@ -402,7 +405,7 @@ La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la 
 | AC-02.8 | `test_ac_02_8_les_prets_des_autres...` | `test_ac_02_8_la_page_envoie_le_jeton_de_l_utilisateur` | R10 | 5, 10 |
 | AC-02.9 | `test_ac_02_9_plus_de_100_prets...` | `test_ac_02_9_plus_de_100_lignes` | – | 5, 10 |
 | AC-03.1 | `test_ac_03_1_objet_proprietaire...` | `test_ac_03_1_objet_proprietaire_dates_statut` | R9 | 6, 10 |
-| AC-03.2 | `test_ac_03_2_tous_les_statuts...` | `test_ac_03_2_les_cinq_libelles` | R9 | 6, 10 |
+| AC-03.2 | `test_ac_03_2_tous_les_statuts...` | `test_ac_03_2_les_huit_libelles` | R9 | 6, 10 |
 | AC-03.3 | `test_ac_03_3_debut_ou_fin_aujourd_hui...` | `test_ac_03_3_libelle_en_cours` | R9 | 6, 10 |
 | AC-03.4 | `test_ac_03_4_finie_hier...` | `test_ac_03_4_libelle_a_cloturer` | R9 | 6, 10 |
 | AC-03.5 | `test_ac_03_5_mon_avis...` | `test_ac_03_5_avis_affiche_ou_absent` | R9 | 6, 10 |
@@ -436,7 +439,7 @@ La fuite reste donc ouverte sur la branche jusqu'à l'étape 8. **Décidé : la 
 | AC-06.3 | `test_ac_06_3_tous_les_avis...` | `test_ac_06_3_la_page_garde_l_ordre` | – | 4, 9 |
 | AC-06.4 | `test_ac_06_4_un_avis_sans_commentaire` | `test_ac_06_4_note_et_date_seules` | – | 4, 9 |
 | AC-06.5 | `test_ac_06_5_un_objet_sans_avis...` | `test_ac_06_5_message_sans_avis` | R7 | 4, 9 |
-| AC-06.6 | `test_ac_06_6_les_creneaux_n_indiquent_pas...` | `test_ac_06_6_le_tableau_des_creneaux...` | R5 | 3, 7 |
+| AC-06.6 | `test_ac_06_6_les_creneaux_n_indiquent_pas...` | `test_ac_06_6_les_creneaux_n_affichent_pas_l_avis` | R5 | 3, 7 |
 | AC-06.7 | `test_ac_06_7_les_avis_d_un_autre_objet...` | `test_ac_06_7_la_page_demande_les_avis_de_cet_objet` | R7 | 4, 9 |
 | AC-06.8 | – | `test_ac_06_8_...` (page objet, prêts, emprunts) | R7, R8, R9 | 9, 10 |
 | AC-06.9 | `test_ac_06_9_les_avis_d_un_objet_inconnu...` | `test_ac_06_9_un_objet_inconnu...` | – | 4, 9 |
@@ -460,9 +463,9 @@ WHERE r.statut = 'terminee';
 ```
 
 - **R1.** Visiteur : pas de lien « Mes réservations ». Ouvrir les trois adresses directement : connexion, puis arrivée sur la page demandée. Connecté : le menu mène aux deux pages.
-- **R2.** Alice, avant tout prêt : messages « aucun prêt » et « aucun emprunt ». Elle publie trois objets, dont le troisième sans cocher « Disponible ». Sur la page de celui-ci, ni Alice ni Bob ne voient le formulaire pour le réserver ; un visiteur le voit, et arrive sur la page de connexion s'il l'envoie.
+- **R2.** Alice, avant tout prêt : messages « aucun prêt » et « aucun emprunt ». Elle publie trois objets, dont le troisième sans cocher « Disponible ». Sur la page de celui-ci, ni Alice ni Bob ne voient le formulaire pour le réserver ; un visiteur non plus : la page indique que l'objet n'est pas disponible.
 - **R3.** Bob réserve deux objets d'Alice : un créneau futur, un qui commence aujourd'hui, un qui finit aujourd'hui, et trois passés, dont un fini hier. Les statuts sont justes. Bob voit « Annuler », pas « Clôturer le prêt ».
-- **R4.** Alice voit les deux boutons, sans le nom de Bob. Elle annule le créneau futur et clôture deux prêts passés, pas celui fini hier. Les boutons de ces créneaux disparaissent, et elle ne voit ni formulaire d'avis, ni formulaire pour réserver son propre objet. Dans un second onglet ouvert avant la clôture, elle clique sur « Annuler » : « Cette réservation est déjà clôturée ou annulée. »
+- **R4.** Alice voit les deux boutons, sans le nom de Bob. Elle annule le créneau futur et clôture deux prêts passés, pas celui fini hier. Les boutons de ces créneaux disparaissent, et elle ne voit ni formulaire d'avis, ni formulaire pour réserver son propre objet. Dans un second onglet ouvert avant la clôture, elle clique sur « Annuler » : « Cette demande ou réservation ne peut plus être annulée. »
 - **R5.** Carol ne voit ni bouton, ni nom, ni colonne « Avis ». Dans `http://localhost:8000/docs`, avec son compte, lire puis annuler une réservation de Bob : 403 à chaque fois.
 - **R6.** Bob voit le formulaire et la phrase sur l'avis public. Retirer `min` et `max` avec les outils du navigateur et envoyer 6 : erreur affichée, saisie conservée. Envoyer 4 avec le commentaire `<b>test</b>` : le formulaire disparaît pour ce prêt. Le renvoyer avec le bouton Précédent : refusé.
 - **R7.** Visiteur : note, commentaire affiché comme du texte et date, sans nom ni créneau. Un autre objet indique qu'il n'a pas encore d'avis.

@@ -48,7 +48,7 @@ docker compose run --rm migrate            # appliquer les migrations
 - Un test par critère d'acceptation : `test_ac_<story>_<critère>_<description>`.
 - Fixtures dans `tests/conftest.py` : `client` (anonyme), `client_alice`, `client_bob`,
   `client_carol`, `item_velo` (à Alice), `reservation_active` (Bob emprunte le vélo),
-  `pret_termine`, `aujourdhui` (date du jour fixée au 2026-09-03, pour les statuts affichés).
+  `reservation_en_attente` (Bob demande le vélo), `pret_termine`, `aujourdhui` (date du jour fixée au 2026-09-03, pour les statuts affichés).
 - Une feature = une branche `feature/<nom>` et une pull request relue par l'autre.
 - Une étape du plan = un commit, tests verts. Messages de commit courts et simples.
 

@@ -47,11 +47,19 @@ Statuts affichés, partout où une réservation apparaît :
 
 | Situation | Statut affiché |
 |---|---|
-| Ni clôturée ni annulée, avant la date de début | à venir |
-| Ni clôturée ni annulée, de la date de début à la date de fin incluse | en cours |
-| Ni clôturée ni annulée, date de fin dépassée | à clôturer |
+| Demande sans réponse du prêteur | en attente |
+| Demande acceptée, pas encore payée | paiement requis |
+| Demande refusée par le prêteur | refusée |
+| Confirmée, avant la date de début | à venir |
+| Confirmée, de la date de début à la date de fin incluse | en cours |
+| Confirmée, date de fin dépassée | à clôturer |
 | Clôturée, quelles que soient les dates | terminée |
 | Annulée, quelles que soient les dates | annulée |
+
+Une réservation est « confirmée » quand elle est payée. Les trois premiers statuts viennent des
+features [demandes-reservation](../demandes-reservation/fiche.md) et
+[paiement-stripe](../paiement-stripe/fiche.md) ; ils ont été ajoutés ici à
+l'[intégration dans main](integration.md).
 
 « Aujourd'hui » est toujours la date du jour à l'heure de Paris.
 
@@ -146,12 +154,12 @@ AC-03.2  Given j'ai des réservations à venir, en cours, à clôturer, terminé
          When  j'ouvre « Mes emprunts »
          Then  toutes sont affichées, chacune avec le statut du tableau ci-dessus
 
-AC-03.3  Given une de mes réservations, ni clôturée ni annulée, commence aujourd'hui
+AC-03.3  Given une de mes réservations confirmées commence aujourd'hui
          et une autre finit aujourd'hui
          When  j'ouvre « Mes emprunts »
          Then  les deux sont « en cours »
 
-AC-03.4  Given une de mes réservations, ni clôturée ni annulée, a fini hier
+AC-03.4  Given une de mes réservations confirmées a fini hier
          When  j'ouvre « Mes emprunts »
          Then  elle est « à clôturer »
 
@@ -236,19 +244,19 @@ En tant qu'étudiant connecté, je veux ne voir sur la page d'un objet que les a
 le droit de faire afin de ne pas essayer une action qui sera refusée.
 
 ```text
-AC-05.1  Given une réservation ni clôturée ni annulée, sur un objet qui m'appartient
+AC-05.1  Given une réservation confirmée, sur un objet qui m'appartient
          When  je consulte la page de l'objet
          Then  je vois « Annuler » et « Clôturer le prêt » pour cette réservation
 
-AC-05.2  Given une réservation ni clôturée ni annulée, dont je suis l'emprunteur
+AC-05.2  Given une réservation confirmée, dont je suis l'emprunteur
          When  je consulte la page de l'objet
          Then  je vois « Annuler », mais pas « Clôturer le prêt »
 
-AC-05.3  Given une réservation ni clôturée ni annulée, qui ne me concerne pas
+AC-05.3  Given une demande ou une réservation qui ne me concerne pas, quel que soit son statut
          When  je consulte la page de l'objet
-         Then  je ne vois ni « Annuler » ni « Clôturer le prêt »
+         Then  je ne vois aucun bouton
 
-AC-05.4  Given une réservation terminée ou annulée
+AC-05.4  Given une réservation terminée, annulée ou refusée
          When  l'emprunteur ou le propriétaire consulte la page de l'objet
          Then  ni « Annuler » ni « Clôturer le prêt » ne sont proposés
 
@@ -289,6 +297,16 @@ AC-05.11 Given un objet est indisponible
          Then  il voit que l'objet est indisponible et le formulaire pour le réserver
                ne lui est pas proposé ; s'il tente quand même de le réserver,
                c'est refusé et aucune réservation n'est créée
+
+AC-05.12 Given une demande en attente
+         When  je consulte la page de l'objet
+         Then  si l'objet m'appartient, je vois « Accepter » et « Refuser » ;
+               si j'ai fait la demande, je vois seulement « Retirer la demande »
+
+AC-05.13 Given une demande acceptée, pas encore payée
+         When  je consulte la page de l'objet
+         Then  si j'ai fait la demande, je vois seulement le bouton pour payer ;
+               si l'objet m'appartient, je ne vois aucun bouton
 ```
 
 ### US-06 — Lire les avis d'un objet
@@ -363,7 +381,7 @@ AC-06.9  Given un objet n'existe pas
 
 | Couche | Impact |
 |---|---|
-| Base de données (tables, contraintes, migration) | Aucune migration prévue. Les statuts stockés restent `active`, `annulee` et `terminee` ; « à venir », « en cours » et « à clôturer » se déduisent des dates. |
+| Base de données (tables, contraintes, migration) | Aucune migration prévue. « À venir », « en cours » et « à clôturer » se déduisent des dates d'une réservation `active` ; les autres statuts stockés sont affichés tels quels. |
 | Modèle métier (règles, où elles sont vérifiées) | `ReservationService` : lecture limitée à l'emprunteur et au propriétaire, listes « mes prêts » et « mes emprunts ». Lecture publique des avis d'un objet. Calcul du statut affiché (date du jour à Paris) et des actions permises (réserver, annuler, clôturer, laisser un avis). Règles de réservation, d'annulation, de clôture et d'avis inchangées. |
 | API (routes, codes de statut) | `GET /reservations` et `GET /reservations/{id}` limités aux personnes concernées (403 sur le détail). Nouvelle lecture séparée des créneaux d'un objet : sans emprunteur, avec le statut affiché et les actions permises, les plus récents en premier. Nouvelles lectures des prêts, des emprunts, des avis publics et de l'action permise sur un objet (le réserver ou non). Le contrat change : la page d'un objet lit les réservations des autres et devra être adaptée. Les tests existants, eux, ne lisent que des réservations qui concernent l'utilisateur connecté : aucun ne couvre la fuite, et `test_autorisations.py` sera à compléter. |
 | Autorisation (qui a le droit de quoi) | Détail d'une réservation : emprunteur et propriétaire. Créneaux sans identité et action permise sur un objet : tout utilisateur connecté. Avis sans auteur : tout le monde. L'identité vient toujours du jeton. |
@@ -420,7 +438,7 @@ revoir.
 | Comment la page d'un objet sait-elle quelles actions proposer ? | Le backend indique les actions permises | Le frontend compare avec l'utilisateur connecté | **A** : les règles restent à un seul endroit. |
 | Qui calcule « à venir », « en cours » et « à clôturer » ? | Le backend | Le frontend | **A** : on peut tester le calcul avec pytest. |
 | À qui proposer le formulaire de réservation ? | Seulement si le backend indique que c'est permis : pas au propriétaire, ni pour un objet indisponible | À tout le monde, et le backend refuse ensuite | **A** : même règle que pour les boutons. Défaut trouvé pendant la recette. |
-| Et pour un visiteur non connecté ? | Garder le formulaire, même si l'objet est indisponible | Le cacher | **A** : comme aujourd'hui, s'il l'envoie, il arrive sur la page de connexion. |
+| Et pour un visiteur non connecté ? | Garder le formulaire, même si l'objet est indisponible | Le remplacer par un lien de connexion, ou par « pas disponible » | **B**, décidé à l'intégration dans `main` (c'était A) : le visiteur ne remplit plus un formulaire pour rien. |
 | Quel jour est « aujourd'hui » ? | Heure de Paris | Heure du serveur | **A** : c'est l'heure des utilisateurs ; avec celle du serveur, le statut pourrait changer avec une ou deux heures de retard. |
 | D'où viennent les créneaux d'un objet ? | Une lecture séparée, sans emprunteur | La liste actuelle, filtrée par objet | **A** : la frontière entre public et privé est nette, le risque de fuite est plus faible. |
 | Que faire de la limite des 100 réservations sur la page d'un objet ? | La corriger ici, les plus récentes en premier | La laisser en limite connue | **A** : aujourd'hui, ce sont les créneaux les plus récents qui manquent, donc les plus utiles pour choisir des dates. |
