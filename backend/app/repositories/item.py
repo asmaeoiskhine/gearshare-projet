@@ -1,11 +1,23 @@
 from collections.abc import Sequence
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.item import Item
 from app.models.reservation import Reservation
 from app.models.user import User
+
+
+def _criteres_du_tri(tri: str | None) -> list[ColumnElement]:
+    """Les ordres possibles, dans une liste fermée : le tri reçu n'entre jamais dans le SQL."""
+    # nulls_last : en ordre décroissant, PostgreSQL mettrait les objets sans avis en premier.
+    meilleure_note = Item.note_moyenne.desc().nulls_last()
+    return {
+        None: [],
+        "prix_croissant": [Item.tarif_jour.asc(), meilleure_note],
+        "prix_decroissant": [Item.tarif_jour.desc(), meilleure_note],
+        "meilleure_note": [meilleure_note, Item.nombre_avis.desc(), Item.tarif_jour.asc()],
+    }[tri]
 
 
 class ItemRepository:
@@ -60,6 +72,7 @@ class ItemRepository:
         limit: int = 20,
         mots: Sequence[str] = (),
         disponible: bool | None = None,
+        tri: str | None = None,
     ) -> list[Item]:
         # selectinload : les propriétaires sont chargés en UNE requête pour toute la page,
         # au lieu d'une requête par item au moment de la sérialisation (N+1).
@@ -81,9 +94,12 @@ class ItemRepository:
             )
         if disponible is not None:
             stmt = stmt.where(Item.disponible == disponible)
-        # Les objets disponibles d'abord, puis les plus récents. L'id est unique : sans lui, deux
-        # objets de même date pourraient changer de place d'une page à l'autre.
-        stmt = stmt.order_by(Item.disponible.desc(), Item.created_at.desc(), Item.id.desc())
+        # Les objets disponibles d'abord, puis le tri demandé, puis les plus récents. L'id est
+        # unique : sans lui, deux objets de même date pourraient changer de place d'une page à
+        # l'autre.
+        stmt = stmt.order_by(
+            Item.disponible.desc(), *_criteres_du_tri(tri), Item.created_at.desc(), Item.id.desc()
+        )
         stmt = stmt.offset(skip).limit(limit)
         return list(self.db.scalars(stmt))
 

@@ -10,7 +10,7 @@ from app.repositories.reservation import ReservationRepository
 from app.routers.avis import AvisServiceDep
 from app.routers.reservations import ReservationServiceDep
 from app.schemas.avis import AvisPublicRead
-from app.schemas.item import ItemActionsRead, ItemCreate, ItemRead, ItemReplace, ItemUpdate
+from app.schemas.item import ItemActionsRead, ItemCreate, ItemRead, ItemReplace, ItemUpdate, Tri
 from app.schemas.reservation import CreneauRead
 from app.services.avis import AvisPublic
 from app.services.item import ItemService
@@ -36,8 +36,9 @@ def list_items(
     limit: int = Query(default=20, ge=1, le=100),
     q: Recherche | None = None,
     disponible: bool | None = None,
+    tri: Tri | None = None,
 ) -> list[Item]:
-    return service.lister(skip=skip, limit=limit, q=q, disponible=disponible)
+    return service.lister(skip=skip, limit=limit, q=q, disponible=disponible, tri=tri)
 
 
 @router.get("/{item_id}", response_model=ItemRead)
