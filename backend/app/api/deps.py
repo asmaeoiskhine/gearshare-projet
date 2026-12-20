@@ -65,7 +65,8 @@ def get_current_user(
     # On relit l'utilisateur en base : un compte supprimé ne doit plus passer.
     user = UserRepository(db).get(user_id)
     # Version dépassée : le mot de passe a changé depuis, la session est coupée.
-    if user is None or user.token_version != token_version:
+    # Compte supprimé : la ligne reste (anonymisée), mais elle ne donne plus aucun accès.
+    if user is None or user.supprime or user.token_version != token_version:
         raise CREDENTIALS_EXCEPTION
     return user
 
