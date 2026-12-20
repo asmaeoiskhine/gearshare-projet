@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from app.api.deps import Aujourdhui, CurrentUser, CurrentUserEcriture, DbSession
 from app.models.item import Item
 from app.repositories.item import ItemRepository
+from app.repositories.reservation import ReservationRepository
 from app.routers.avis import AvisServiceDep
 from app.routers.reservations import ReservationServiceDep
 from app.schemas.avis import AvisPublicRead
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/items", tags=["items"])
 
 
 def get_item_service(db: DbSession) -> ItemService:
-    return ItemService(ItemRepository(db))
+    return ItemService(ItemRepository(db), ReservationRepository(db))
 
 
 ItemServiceDep = Annotated[ItemService, Depends(get_item_service)]

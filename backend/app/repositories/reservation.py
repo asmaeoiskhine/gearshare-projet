@@ -6,6 +6,9 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.item import Item
 from app.models.reservation import Reservation
 
+# Celles qui occupent leur créneau (voir aussi la contrainte ex_reservations_item_creneau).
+STATUTS_OUVERTS = ("en_attente", "a_payer", "active")
+
 
 class ReservationRepository:
     """Accès aux données des réservations. Aucune règle métier, aucun commit()."""
@@ -25,6 +28,17 @@ class ReservationRepository:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
+
+    def list_ouvertes_de_l_item_for_update(self, item_id: int) -> list[Reservation]:
+        """Verrouille et relit, dans l'ordre des id. Verrouiller l'item d'abord."""
+        stmt = (
+            select(Reservation)
+            .where(Reservation.item_id == item_id, Reservation.statut.in_(STATUTS_OUVERTS))
+            .order_by(Reservation.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return list(self.db.scalars(stmt))
 
     def list_concernant(
         self, user_id: int, *, item_id: int | None = None, skip: int = 0, limit: int = 20
@@ -98,7 +112,7 @@ class ReservationRepository:
         """
         stmt = select(Reservation).where(
             Reservation.item_id == item_id,
-            Reservation.statut.in_(("en_attente", "a_payer", "active")),
+            Reservation.statut.in_(STATUTS_OUVERTS),
             Reservation.date_debut < fin,
             Reservation.date_fin > debut,
         )

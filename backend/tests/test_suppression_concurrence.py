@@ -10,7 +10,8 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import Engine, delete
+from sqlalchemy import Engine, delete, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user_ecriture
@@ -21,6 +22,7 @@ from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
 from app.repositories.user import UserRepository
 from app.services.compte import CompteService
+from app.services.item import ItemService
 from app.services.reservation import ReservationService
 from tests.test_feature_supprimer_compte import MOT_DE_PASSE, marquer_supprime
 
@@ -61,6 +63,18 @@ def ids(engine: Engine) -> Iterator[Ids]:
 
 def reservations(session: Session) -> ReservationService:
     return ReservationService(ReservationRepository(session), ItemRepository(session))
+
+
+def items(session: Session) -> ItemService:
+    return ItemService(ItemRepository(session), ReservationRepository(session))
+
+
+def verifier_l_attente(session: Session, action: Callable[[], object]) -> None:
+    """L'action attend un verrou tenu par l'autre session : on abandonne au bout de 200 ms."""
+    session.execute(text("SET LOCAL lock_timeout = '200ms'"))
+    with pytest.raises(OperationalError, match="lock timeout"):
+        action()
+    session.rollback()
 
 
 def test_accepter_relit_la_demande_apres_un_refus_concurrent(engine: Engine, ids: Ids) -> None:
@@ -137,3 +151,30 @@ def test_changer_son_nom_ou_son_etablissement_apres_suppression_est_refuse(
     with Session(engine) as session:
         user = session.get(User, ids.preteur)
         assert (user.display_name, user.establishment) == ("Utilisateur supprimé", None)
+
+
+# --- supprimer un objet (US-05) ---------------------------------------------------------------
+
+
+def test_supprimer_un_objet_attend_l_acceptation_en_cours(engine: Engine, ids: Ids) -> None:
+    with Session(engine) as acceptation, Session(engine) as suppression:
+        reservations(acceptation).accepter(ids.demande, current_user_id=ids.preteur)
+
+        def supprimer() -> None:
+            items(suppression).supprimer(ids.item, current_user_id=ids.preteur)
+
+        verifier_l_attente(suppression, supprimer)
+        acceptation.commit()
+
+        with pytest.raises(ConflitMetier):
+            supprimer()
+
+
+def test_accepter_une_demande_dont_l_objet_vient_d_etre_supprime(engine: Engine, ids: Ids) -> None:
+    with Session(engine) as acceptation, Session(engine) as suppression:
+        acceptation.get(Reservation, ids.demande)
+        items(suppression).supprimer(ids.item, current_user_id=ids.preteur)
+        suppression.commit()
+
+        with pytest.raises(RessourceIntrouvable):
+            reservations(acceptation).accepter(ids.demande, current_user_id=ids.preteur)

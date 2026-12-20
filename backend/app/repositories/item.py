@@ -25,6 +25,15 @@ class ItemRepository:
             .execution_options(populate_existing=True)
         )
 
+    def get_for_update(self, item_id: int) -> Item | None:
+        """Verrouille et relit l'item : plus aucune demande ne peut arriver dessus."""
+        return self.db.scalar(
+            select(Item)
+            .where(Item.id == item_id)
+            .with_for_update(of=Item)
+            .execution_options(populate_existing=True)
+        )
+
     def list_all(
         self,
         *,

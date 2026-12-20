@@ -1,5 +1,5 @@
 """Feature « Supprimer mon compte » : docs/features/supprimer-compte/."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -9,8 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
-from app.models import Item, Reservation, User
+from app.models import Avis, Item, Payment, Reservation, User
 
+JOUR = date(2026, 9, 3)  # la date du jour fixée par la fixture `aujourdhui`
 SUPPRIME_LE = datetime(2026, 9, 1, tzinfo=timezone.utc)
 MOT_DE_PASSE = "motdepasse-de-test"
 
@@ -28,6 +29,34 @@ def nouvel_item(db: Session, proprietaire: User, titre: str, **champs: Any) -> I
     db.add(item)
     db.flush()
     return item
+
+
+def reserver(
+    db: Session, item: Item, emprunteur: User, debut: date, *, jours: int = 4, statut: str = "active"
+) -> Reservation:
+    reservation = Reservation(
+        item_id=item.id, borrower_id=emprunteur.id, statut=statut,
+        date_debut=debut, date_fin=debut + timedelta(days=jours),
+    )
+    db.add(reservation)
+    db.flush()
+    return reservation
+
+
+def payer(db: Session, reservation: Reservation) -> Payment:
+    paiement = Payment(
+        reservation_id=reservation.id, attempt=1, amount_cents=3400, currency="eur", status="payee"
+    )
+    db.add(paiement)
+    db.flush()
+    return paiement
+
+
+def noter(db: Session, reservation: Reservation, note: int = 4, commentaire: str = "Parfait") -> Avis:
+    avis = Avis(reservation_id=reservation.id, note=note, commentaire=commentaire)
+    db.add(avis)
+    db.flush()
+    return avis
 
 
 def demande_pour(item: Item) -> dict[str, Any]:
@@ -184,3 +213,76 @@ def test_l_objet_d_un_homonyme_d_utilisateur_supprime_reste_en_ligne(
 
     assert item["retire"] is False
     assert client_bob.post("/reservations", json=demande_pour(item_velo)).status_code == 201
+
+
+# --- US-05 — Garder un objet tant qu'une réservation est engagée ------------------------------
+
+ENGAGEES = pytest.mark.parametrize(
+    ("statut", "debut"),
+    [
+        ("a_payer", JOUR + timedelta(days=5)),
+        ("active", JOUR + timedelta(days=5)),
+        ("active", JOUR - timedelta(days=1)),
+        ("active", JOUR - timedelta(days=30)),
+    ],
+    ids=["paiement-requis", "a-venir", "en-cours", "a-cloturer"],
+)
+
+
+@ENGAGEES
+def test_ac_05_1_un_objet_avec_une_reservation_engagee_ne_peut_pas_etre_supprime(
+    client_alice: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User,
+    statut: str, debut: date,
+) -> None:
+    ancien = reserver(db, item_velo, bob, date(2026, 1, 1), statut="terminee")
+    paiement, avis = payer(db, ancien), noter(db, ancien)
+    engagee = reserver(db, item_velo, bob, debut, statut=statut)
+
+    response = client_alice.delete(f"/items/{item_velo.id}")
+
+    assert response.status_code == 409
+    assert "ne peut pas être supprimé" in response.json()["detail"]
+    db.expire_all()
+    assert db.get(Item, item_velo.id) is not None
+    assert db.get(Reservation, engagee.id).statut == statut
+    assert db.get(Payment, paiement.id) is not None
+    assert db.get(Avis, avis.id) is not None
+
+
+@pytest.mark.parametrize("statut", [None, "en_attente", "refusee", "annulee", "terminee"])
+def test_ac_05_2_un_objet_sans_reservation_engagee_est_supprime(
+    client_alice: TestClient, db: Session, item_velo: Item, bob: User, statut: str | None
+) -> None:
+    if statut is not None:
+        reserver(db, item_velo, bob, date(2026, 10, 1), statut=statut)
+
+    response = client_alice.delete(f"/items/{item_velo.id}")
+
+    assert response.status_code == 204
+    assert client_alice.get(f"/items/{item_velo.id}").status_code == 404
+    assert db.query(Reservation).count() == 0
+
+
+def test_ac_05_3_un_anonyme_ne_peut_pas_supprimer_un_objet(
+    client: TestClient, db: Session, reservation_active: Reservation
+) -> None:
+    response = client.delete(f"/items/{reservation_active.item_id}")
+
+    assert response.status_code == 401
+    assert db.query(Item).count() == 1
+
+
+def test_ac_05_4_le_refus_a_un_tiers_ne_revele_pas_la_reservation(
+    client_carol: TestClient, db: Session, item_velo: Item, bob: User
+) -> None:
+    sans = client_carol.delete(f"/items/{item_velo.id}")
+    reserver(db, item_velo, bob, JOUR)
+    avec = client_carol.delete(f"/items/{item_velo.id}")
+
+    assert sans.status_code == avec.status_code == 403
+    assert sans.json() == avec.json()
+    assert db.query(Item).count() == 1
+
+
+def test_ac_05_5_supprimer_un_objet_inexistant(client_alice: TestClient) -> None:
+    assert client_alice.delete("/items/999999").status_code == 404

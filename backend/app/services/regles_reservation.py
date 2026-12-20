@@ -16,6 +16,10 @@ from app.models.avis import Avis
 from app.models.item import Item
 from app.models.reservation import Reservation
 
+# Acceptée par le prêteur et pas encore terminée. Tant qu'une réservation est engagée, on ne peut
+# supprimer ni l'objet, ni le compte du prêteur, ni celui de l'emprunteur.
+STATUTS_ENGAGES = ("a_payer", "active")
+
 
 def est_concerne(reservation: Reservation, user_id: int) -> bool:
     """L'emprunteur et le propriétaire du matériel, personne d'autre."""

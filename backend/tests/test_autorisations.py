@@ -8,6 +8,7 @@
 | GET /items/{id}/actions             | connecté                                        |
 | POST /items                         | connecté ; propriétaire = l'utilisateur du jeton |
 | PUT, PATCH, DELETE /items/{id}      | le propriétaire seulement (sinon 403)           |
+|   ... DELETE avec un prêt engagé     | personne (409 pour le propriétaire)             |
 | POST /reservations                  | connecté, sauf le propriétaire de l'objet (409) |
 | GET /reservations                   | connecté ; seulement celles qui le concernent   |
 | GET /reservations/{id}              | l'emprunteur ou le propriétaire (sinon 403)     |
@@ -228,14 +229,14 @@ def test_me_donne_l_identite_du_jeton(request: pytest.FixtureRequest, qui: str, 
 
 
 def test_supprimer_l_item_d_un_autre_leve_acces_refuse(db: Session, item_velo: Item, bob: User) -> None:
-    service = ItemService(ItemRepository(db))
+    service = ItemService(ItemRepository(db), ReservationRepository(db))
 
     with pytest.raises(AccesRefuse):
         service.supprimer(item_velo.id, current_user_id=bob.id)
 
 
 def test_modifier_l_item_d_un_autre_leve_acces_refuse(db: Session, item_velo: Item, bob: User) -> None:
-    service = ItemService(ItemRepository(db))
+    service = ItemService(ItemRepository(db), ReservationRepository(db))
 
     with pytest.raises(AccesRefuse):
         service.modifier(item_velo.id, {"titre": "Pirate"}, current_user_id=bob.id)
