@@ -26,6 +26,8 @@ def verifier_reservation(item: Item, user_id: int) -> None:
     """Ce qui ne dépend pas des dates. Le chevauchement est vérifié à la création."""
     if item.owner_id == user_id:
         raise ConflitMetier("Vous ne pouvez pas réserver votre propre matériel")
+    if item.retire:
+        raise ConflitMetier("Cet objet n'est plus proposé")
     if not item.disponible:
         raise ConflitMetier("Ce matériel n'est pas disponible")
 

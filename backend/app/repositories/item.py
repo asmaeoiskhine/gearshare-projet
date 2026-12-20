@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.item import Item
+from app.models.user import User
 
 
 class ItemRepository:
@@ -23,7 +24,13 @@ class ItemRepository:
     ) -> list[Item]:
         # selectinload : les propriétaires sont chargés en UNE requête pour toute la page,
         # au lieu d'une requête par item au moment de la sérialisation (N+1).
-        stmt = select(Item).options(selectinload(Item.owner))
+        # Les objets d'un compte supprimé sont retirés : ils ne sont jamais listés.
+        stmt = (
+            select(Item)
+            .join(User, User.id == Item.owner_id)
+            .where(User.deleted_at.is_(None))
+            .options(selectinload(Item.owner))
+        )
         if q:
             # valeur paramétrée par SQLAlchemy : pas d'injection SQL possible
             stmt = stmt.where(Item.titre.ilike(f"%{q}%"))
