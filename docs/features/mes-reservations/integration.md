@@ -141,8 +141,10 @@ Toutes les propositions ont été acceptées par Asmae le 2026-12-20.
 - **Parcours complet** joué par script, par Claude, le 2026-12-20, sur une copie Docker isolée : demande,
   acceptation, clôture, avis, refus et retrait, avec Alice, Bob, Carol et un visiteur. Aucune erreur.
   Sans clés Stripe, **le paiement a été simulé en SQL** ; sans clés, le bouton répond bien 503.
-- **Reste à faire dans un navigateur** : la recette de la section 5, avec un vrai paiement de test, et
-  un coup d'œil à la mise en page, que les tests ne vérifient pas.
+- **Recette dans le navigateur** faite par Asmae le 2026-12-20, tout est OK : page d'un objet en
+  propriétaire et en emprunteur (une seule colonne), demande en attente, acceptation jusqu'à
+  « Paiement requis », refus, « Mes prêts » et « Mes emprunts » avec leur mise en page.
+- **Pas encore testé** : le vrai paiement Stripe. Assia le testera pendant la relecture.
 
 ## 9. Corrections après relecture
 
