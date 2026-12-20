@@ -10,6 +10,7 @@ from tests.conftest import JETON, FauxBackend, lignes, texte
 ACCUEIL = "/mes-reservations"
 PRETS = "/mes-reservations/prets"
 EMPRUNTS = "/mes-reservations/emprunts"
+HISTORIQUE = "/mes-reservations/historique"
 VELO = {"id": 7, "titre": "Vélo de ville"}
 TENTE = {"id": 8, "titre": "Tente"}
 CODES = [
@@ -75,10 +76,13 @@ def test_ac_01_1_le_menu_mene_aux_deux_pages(
     assert accueil.status_code == 200
     contenu = accueil.text.split("<main ")[1]
     assert re.findall(r'<a href="([^"]*)">([^<]*)</a>', contenu) == [
-        (PRETS, "Mes prêts"), (EMPRUNTS, "Mes emprunts"),
+        (PRETS, "Mes prêts"), (EMPRUNTS, "Mes emprunts"), (HISTORIQUE, "Historique"),
     ]
     assert "<h1>Mes prêts</h1>" in page_prets(connecte, faux_backend)
     assert "<h1>Mes emprunts</h1>" in page_emprunts(connecte, faux_backend)
+    historique = connecte.get(HISTORIQUE)
+    assert historique.status_code == 200
+    assert "<h1>Historique des réservations</h1>" in historique.text
 
 
 def test_ac_01_2_le_lien_est_absent_pour_un_visiteur(
@@ -89,7 +93,7 @@ def test_ac_01_2_le_lien_est_absent_pour_un_visiteur(
     assert "Mes réservations" not in visiteur.get("/items").text
 
 
-@pytest.mark.parametrize("adresse", [ACCUEIL, PRETS, EMPRUNTS])
+@pytest.mark.parametrize("adresse", [ACCUEIL, PRETS, EMPRUNTS, HISTORIQUE])
 def test_ac_01_3_la_connexion_ramene_a_la_page_demandee(
     visiteur: TestClient, faux_backend: FauxBackend, adresse: str
 ) -> None:
@@ -109,6 +113,84 @@ def test_ac_01_3_la_connexion_ramene_a_la_page_demandee(
 
     assert connexion.status_code == 303
     assert connexion.headers["location"] == adresse
+
+
+def test_ac_01_1_l_historique_reunit_prets_et_emprunts_terminaux(
+    connecte: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond(
+        "GET",
+        "/reservations/prets",
+        [{"item": VELO, "prets": [
+            pret(1, "terminee", date_debut="2026-08-01"),
+            pret(2, "annulee", date_debut="2026-07-01"),
+            pret(3, "refusee", date_debut="2026-06-01"),
+        ]}],
+    )
+    faux_backend.repond(
+        "GET",
+        "/reservations/emprunts",
+        [
+            emprunt(4, "terminee", item=TENTE, date_debut="2026-09-01"),
+            emprunt(5, "annulee", date_debut="2026-05-01"),
+        ],
+    )
+
+    response = connecte.get(HISTORIQUE)
+
+    assert response.status_code == 200
+    assert lignes(response.text) == [
+        "Emprunteur Tente Alice 2026-09-01 2026-09-05 Terminée",
+        "Prêteur Vélo de ville Bob 2026-08-01 2026-09-05 Terminée",
+        "Prêteur Vélo de ville Bob 2026-07-01 2026-09-05 Annulée",
+        "Prêteur Vélo de ville Bob 2026-06-01 2026-09-05 Refusée",
+        "Emprunteur Vélo de ville Alice 2026-05-01 2026-09-05 Annulée",
+    ]
+    assert '<a href="/items/8">Tente</a>' in response.text
+    assert faux_backend.chemins() == ["/reservations/prets", "/reservations/emprunts"]
+    assert [appel.headers["Authorization"] for appel in faux_backend.appels] == [
+        f"Bearer {JETON}", f"Bearer {JETON}",
+    ]
+
+
+def test_ac_01_2_aucune_reservation_active_dans_l_historique(
+    connecte: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond(
+        "GET",
+        "/reservations/prets",
+        [{"item": VELO, "prets": [pret(i, statut) for i, statut in enumerate(CODES[:5])]}],
+    )
+    faux_backend.repond(
+        "GET",
+        "/reservations/emprunts",
+        [emprunt(i, statut) for i, statut in enumerate(CODES[:5])],
+    )
+
+    response = connecte.get(HISTORIQUE)
+
+    assert response.status_code == 200
+    assert "<table" not in response.text
+    assert "En attente" not in response.text
+    assert "Paiement requis" not in response.text
+    assert "À venir" not in response.text
+    assert "En cours" not in response.text
+    assert "À clôturer" not in response.text
+
+
+def test_ac_01_3_aucun_historique_affiche_un_message(
+    connecte: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/reservations/prets", [])
+    faux_backend.repond("GET", "/reservations/emprunts", [])
+
+    response = connecte.get(HISTORIQUE)
+
+    assert response.status_code == 200
+    assert "Vous n'avez encore aucune réservation terminée, refusée ou annulée." in texte(
+        response.text
+    )
+    assert "<table" not in response.text
 
 
 # --- US-02 — Mes prêts ----------------------------------------------------------------------------

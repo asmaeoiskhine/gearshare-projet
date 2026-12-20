@@ -400,7 +400,12 @@ def test_ac_02_1_connexion_avec_la_nouvelle_adresse_et_plus_avec_l_ancienne(
     response = client_alice.put("/auth/me/email", json=CHANGER_EMAIL)
 
     assert response.status_code == 200
-    assert response.json() == {"id": alice.id, "email": NOUVEL_EMAIL, "display_name": "Alice"}
+    assert response.json() == {
+        "id": alice.id,
+        "email": NOUVEL_EMAIL,
+        "display_name": "Alice",
+        "establishment": None,
+    }
     assert login(client, NOUVEL_EMAIL, MDP_ALICE).status_code == 200
     assert login(client, ancienne, MDP_ALICE).status_code == 401
     db.refresh(alice)
@@ -710,7 +715,10 @@ def test_ac_04_1_me_donne_le_nom_et_l_email_a_jour(client_alice: TestClient, ali
 
     assert response.status_code == 200
     assert response.json() == {
-        "id": alice.id, "email": NOUVEL_EMAIL, "display_name": "Alice B.",
+        "id": alice.id,
+        "email": NOUVEL_EMAIL,
+        "display_name": "Alice B.",
+        "establishment": None,
     }
 
 

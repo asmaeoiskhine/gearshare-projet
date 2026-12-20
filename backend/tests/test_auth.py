@@ -33,7 +33,7 @@ def test_inscription_valide_renvoie_201_sans_mot_de_passe(client: TestClient, db
 
     corps = response.json()
     assert response.status_code == 201
-    assert set(corps) == {"id", "email", "display_name"}  # ni password, ni password_hash
+    assert set(corps) == {"id", "email", "display_name", "establishment"}
     en_base = db.get(User, corps["id"])
     assert en_base.password_hash.startswith("pbkdf2_sha256$600000$")
     assert ALICE["password"] not in en_base.password_hash
@@ -120,7 +120,12 @@ def test_me_renvoie_l_utilisateur_connecte(client_alice: TestClient, alice: User
     response = client_alice.get("/auth/me")
 
     assert response.status_code == 200
-    assert response.json() == {"id": alice.id, "email": "alice@esiee.fr", "display_name": "Alice"}
+    assert response.json() == {
+        "id": alice.id,
+        "email": "alice@esiee.fr",
+        "display_name": "Alice",
+        "establishment": None,
+    }
 
 
 def _jeton(sub: str, *, minutes: int = 5, secret: str | None = None) -> str:

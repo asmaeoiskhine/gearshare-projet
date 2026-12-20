@@ -52,7 +52,7 @@
       <span class="badge {{ '' if item.disponible else 'badge-unavailable' }}">
         {{ "Disponible à la demande" if item.disponible else "Indisponible" }}
       </span>
-      {% if item.owner %}<span class="muted">Proposé par <strong>{{ item.owner.display_name }}</strong></span>{% endif %}
+      {% if item.owner %}<span class="muted">Proposé par <strong><a href="/profils/{{ item.owner.id }}">{{ item.owner.display_name }}</a></strong></span>{% endif %}
       <span class="rating {% if not item.nombre_avis %}rating-empty{% endif %}">
         {% if item.nombre_avis %}
           ★ {{ "%.1f"|format(item.note_moyenne) }} / 5 · {{ item.nombre_avis }} avis

@@ -1,9 +1,10 @@
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import ConflitMetier
 from app.models.avis import Avis
+from app.models.item import Item
 from app.models.reservation import Reservation
 
 
@@ -22,6 +23,18 @@ class AvisRepository:
             select(Avis)
             .join(Reservation, Reservation.id == Avis.reservation_id)
             .where(Reservation.item_id == item_id)
+            .order_by(Avis.created_at.desc(), Avis.id.desc())
+        )
+        return list(self.db.scalars(stmt))
+
+    def list_by_owner(self, owner_id: int) -> list[Avis]:
+        """Avis publics sur les objets d'un propriétaire, du plus récent au plus ancien."""
+        stmt = (
+            select(Avis)
+            .join(Reservation, Reservation.id == Avis.reservation_id)
+            .join(Item, Item.id == Reservation.item_id)
+            .options(selectinload(Avis.reservation).selectinload(Reservation.item))
+            .where(Item.owner_id == owner_id)
             .order_by(Avis.created_at.desc(), Avis.id.desc())
         )
         return list(self.db.scalars(stmt))

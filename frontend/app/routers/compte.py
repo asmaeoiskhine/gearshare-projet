@@ -114,3 +114,25 @@ def changer_nom(
             saisie={"display_name": display_name},
         )
     return RedirectResponse("/compte?nom=ok", status_code=303)
+
+
+@router.post("/compte/etablissement")
+def changer_etablissement(
+    request: Request,
+    token: Token,
+    establishment: Annotated[str, Form()] = "",
+) -> Response:
+    try:
+        api_client.change_establishment(token, establishment.strip() or None)
+    except ApiError as exc:
+        if exc.status_code not in REFUS:
+            raise
+        return render_compte(
+            request,
+            token,
+            status_code=exc.status_code,
+            formulaire="etablissement",
+            erreurs=exc.messages(),
+            saisie={"establishment": establishment},
+        )
+    return RedirectResponse("/compte?etablissement=ok", status_code=303)

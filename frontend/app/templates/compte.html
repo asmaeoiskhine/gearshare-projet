@@ -24,10 +24,25 @@
 {% if request.query_params.get("nom") == "ok" %}
   <p class="alerte alerte-succes">Votre nom est à jour.</p>
 {% endif %}
+{% if request.query_params.get("etablissement") == "ok" %}
+  <p class="alerte alerte-succes">Votre établissement est à jour.</p>
+{% endif %}
 
 <section class="account-card">
   <p><strong>Nom affiché :</strong> {{ compte.display_name }}</p>
   <p><strong>Email :</strong> {{ compte.email }}</p>
+  <p><a href="/profils/{{ compte.id }}">Voir mon profil public</a></p>
+</section>
+
+<section class="account-card">
+<h2>Mon établissement</h2>
+{{ alertes("etablissement") }}
+<form method="post" action="/compte/etablissement">
+  <label for="establishment">Établissement (facultatif)</label>
+  <input type="text" id="establishment" name="establishment" maxlength="120"
+         value="{{ saisie.establishment if saisie.establishment is defined else compte.establishment or '' }}">
+  <button type="submit">Enregistrer l'établissement</button>
+</form>
 </section>
 
 <section class="account-card">
