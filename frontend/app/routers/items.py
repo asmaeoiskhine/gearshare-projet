@@ -1,4 +1,6 @@
+import re
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -15,16 +17,47 @@ TRIS = {
     "prix_decroissant": "Prix décroissant",
     "meilleure_note": "Meilleure note",
 }
+ANNONCES_PAR_PAGE = 20
+# Au-delà, le backend ne saurait pas sauter autant d'annonces.
+PAGE_MAX = 1_000_000
+
+
+def lire_page(texte: str) -> int:
+    """Le numéro de page de l'adresse, ou 1 s'il est invalide (zéro, négatif, texte)."""
+    if not re.fullmatch("[0-9]+", texte):
+        return 1
+    chiffres = texte.lstrip("0")
+    # La longueur d'abord : Python refuse de convertir un nombre de plusieurs milliers de chiffres.
+    if len(chiffres) > len(str(PAGE_MAX)):
+        return PAGE_MAX
+    return min(int(chiffres or "1"), PAGE_MAX)
+
+
+def adresse_annonces(recherche: str, tri: str, page: int = 1) -> str:
+    """L'adresse d'une page d'annonces. Les valeurs vides et la page 1 n'y figurent pas."""
+    valeurs = {"q": recherche, "tri": tri, "page": page if page > 1 else ""}
+    params = urlencode({nom: valeur for nom, valeur in valeurs.items() if valeur})
+    return f"/items?{params}" if params else "/items"
 
 
 @router.get("/items", response_class=HTMLResponse)
-def list_items_page(request: Request, q: str = "", tri: str = "") -> HTMLResponse:
+def list_items_page(
+    request: Request, q: str = "", tri: str = "", page: str = "1"
+) -> HTMLResponse:
+    # `page` est lu comme un texte : avec un int, FastAPI répondrait 422 à « abc ».
     recherche = q.strip()
     if tri not in TRIS:
         tri = ""  # une adresse abîmée revient à l'ordre par défaut
+    numero = lire_page(page)
     contexte: dict[str, Any] = {"saisie": q, "recherche": recherche, "tri": tri, "tris": TRIS}
     try:
-        items = api_client.list_items(q=recherche, tri=tri)
+        # Une annonce de plus que ce qu'on affiche : si elle existe, il y a une page suivante.
+        items = api_client.list_items(
+            q=recherche,
+            tri=tri,
+            skip=(numero - 1) * ANNONCES_PAR_PAGE,
+            limit=ANNONCES_PAR_PAGE + 1,
+        )
     except ApiError as exc:
         if exc.status_code != 422:
             raise  # le gestionnaire global s'en charge
@@ -32,7 +65,14 @@ def list_items_page(request: Request, q: str = "", tri: str = "") -> HTMLRespons
         return templates.TemplateResponse(
             request, "items/list.html", {**contexte, "trop_longue": True}, status_code=422
         )
-    return templates.TemplateResponse(request, "items/list.html", {**contexte, "items": items})
+    if len(items) > ANNONCES_PAR_PAGE:
+        contexte["suivant"] = adresse_annonces(recherche, tri, numero + 1)
+    if numero > 1:
+        contexte["precedent"] = adresse_annonces(recherche, tri, numero - 1)
+        contexte["premiere_page"] = adresse_annonces(recherche, tri)
+    return templates.TemplateResponse(
+        request, "items/list.html", {**contexte, "items": items[:ANNONCES_PAR_PAGE]}
+    )
 
 
 # /items/new doit être déclarée AVANT /items/{item_id} :

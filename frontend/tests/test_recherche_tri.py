@@ -1,5 +1,6 @@
 """Feature « Rechercher et trier les annonces » : docs/features/recherche-tri/."""
 import re
+from html import unescape
 from typing import Any
 
 import pytest
@@ -226,3 +227,143 @@ def test_ac_02_13_un_tri_inconnu_affiche_l_ordre_par_defaut(
     assert titres(page.text) == ["Objet 1", "Objet 2"]
     assert tri_selectionne(page.text) == []  # la première option : « Les plus récentes »
     assert 'role="alert"' not in page.text
+
+
+# --- US-03 — Parcourir toutes les annonces -----------------------------------------------------
+
+PAGE_INEXISTANTE = "Cette page n’existe pas."
+
+
+def lien(html: str, libelle: str) -> str | None:
+    """L'adresse du lien qui porte ce texte, ou None s'il n'y en a pas."""
+    for adresse, contenu in re.findall(r'<a [^>]*href="([^"]*)"[^>]*>(.*?)</a>', html, re.S):
+        if libelle in texte(contenu):
+            return unescape(adresse)
+    return None
+
+
+def annonces(nombre: int) -> list[dict[str, Any]]:
+    return [annonce(i) for i in range(1, nombre + 1)]
+
+
+def test_ac_03_1_vingt_annonces_et_un_lien_suivant(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", annonces(21))
+
+    page = visiteur.get("/items")
+
+    # La 21e annonce demandée n'est pas affichée : elle prouve qu'il y a une suite.
+    assert parametres(faux_backend) == {"skip": "0", "limit": "21"}
+    assert titres(page.text) == [f"Objet {i}" for i in range(1, 21)]
+    assert lien(page.text, "Suivant") == "/items?page=2"
+    assert lien(page.text, "Précédent") is None
+
+
+def test_ac_03_2_la_deuxieme_page_a_seulement_un_lien_precedent(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", [annonce(21)])
+
+    page = visiteur.get("/items", params={"page": "2"})
+
+    assert parametres(faux_backend) == {"skip": "20", "limit": "21"}
+    assert titres(page.text) == ["Objet 21"]
+    assert lien(page.text, "Précédent") == "/items"
+    assert lien(page.text, "Suivant") is None
+
+
+@pytest.mark.parametrize("nombre", [1, 20])
+def test_ac_03_3_aucun_lien_jusqu_a_vingt_annonces(
+    visiteur: TestClient, faux_backend: FauxBackend, nombre: int
+) -> None:
+    faux_backend.repond("GET", "/items", annonces(nombre))
+
+    page = visiteur.get("/items")
+
+    assert len(titres(page.text)) == nombre
+    assert "Pages de résultats" not in page.text
+
+
+def test_ac_03_4_suivant_puis_precedent_gardent_la_recherche_et_le_tri(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", annonces(21))
+    choix = {"q": "vélo & co", "tri": "prix_croissant"}
+
+    page = visiteur.get("/items", params=choix)
+    for libelle, skip in [("Suivant", "20"), ("Suivant", "40"), ("Précédent", "20"), ("Précédent", "0")]:
+        adresse = lien(page.text, libelle)
+        assert adresse is not None
+        page = visiteur.get(adresse)
+
+        assert parametres(faux_backend) == {**choix, "skip": skip, "limit": "21"}
+        assert 'value="vélo &amp; co"' in champ_recherche(page.text)
+        assert tri_selectionne(page.text) == ["prix_croissant"]
+
+
+@pytest.mark.parametrize("numero", ["0", "000", "-1", "abc", "1.5", "", "²", "٣"])
+def test_ac_03_6_un_numero_invalide_affiche_la_premiere_page(
+    visiteur: TestClient, faux_backend: FauxBackend, numero: str
+) -> None:
+    faux_backend.repond("GET", "/items", annonces(21))
+
+    page = visiteur.get("/items", params={"q": "objet", "tri": "meilleure_note", "page": numero})
+
+    assert page.status_code == 200
+    assert parametres(faux_backend) == {
+        "q": "objet", "tri": "meilleure_note", "skip": "0", "limit": "21",
+    }
+    assert lien(page.text, "Précédent") is None
+    assert 'role="alert"' not in page.text
+
+
+def test_ac_03_7_une_page_au_dela_de_la_derniere(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", [])
+
+    page = visiteur.get("/items", params={"tri": "prix_croissant", "page": "3"})
+
+    assert page.status_code == 200
+    assert PAGE_INEXISTANTE in page.text
+    assert lien(page.text, "première page") == "/items?tri=prix_croissant"
+    assert titres(page.text) == []
+    assert CATALOGUE_VIDE not in page.text
+
+
+def test_page_2_d_une_recherche_sans_resultat(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", [])
+
+    page = visiteur.get("/items", params={"q": "trottinette", "page": "2"})
+
+    assert PAGE_INEXISTANTE in page.text
+    assert AUCUN_RESULTAT not in page.text
+    assert lien(page.text, "première page") == "/items?q=trottinette"
+
+
+@pytest.mark.parametrize("numero", ["999999999999", "9" * 5000])
+def test_un_numero_de_page_enorme_affiche_page_inexistante(
+    visiteur: TestClient, faux_backend: FauxBackend, numero: str
+) -> None:
+    faux_backend.repond("GET", "/items", [])
+
+    page = visiteur.get("/items", params={"page": numero})
+
+    assert page.status_code == 200
+    assert PAGE_INEXISTANTE in page.text
+    assert parametres(faux_backend)["skip"] == "19999980"  # borné à la page 1 000 000
+
+
+def test_ac_03_8_le_formulaire_ramene_a_la_premiere_page(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    faux_backend.repond("GET", "/items", annonces(21))
+
+    page = visiteur.get("/items", params={"q": "objet", "page": "3"})
+
+    # Le formulaire n'envoie que la recherche et le tri, jamais le numéro de page.
+    [formulaire] = re.findall(r'<form method="get" action="/items".*?</form>', page.text, re.S)
+    assert re.findall(r'name="([^"]*)"', formulaire) == ["q", "tri"]

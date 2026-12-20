@@ -129,9 +129,9 @@ class ApiClient:
     # --- items -----------------------------------------------------------
 
     def list_items(
-        self, *, q: str | None = None, tri: str | None = None, limit: int = 20
+        self, *, q: str | None = None, tri: str | None = None, skip: int = 0, limit: int = 20
     ) -> list[dict[str, Any]]:
-        params: dict[str, Any] = {"limit": limit}
+        params: dict[str, Any] = {"skip": skip, "limit": limit}
         # Une valeur vide n'est pas envoyée : le backend refuserait un tri vide.
         if q:
             params["q"] = q

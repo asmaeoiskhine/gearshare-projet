@@ -500,6 +500,13 @@ button.button-danger:hover {
   margin: 0;
 }
 
+.pagination {
+  display: flex;
+  justify-content: center;
+  gap: 0.8rem;
+  margin-top: 2rem;
+}
+
 .breadcrumbs {
   margin: 0 0 1.25rem;
   color: var(--muted);

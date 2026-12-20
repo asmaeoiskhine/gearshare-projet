@@ -58,6 +58,18 @@
       </article>
     {% endfor %}
   </section>
+  {% if precedent or suivant %}
+    <nav class="pagination" aria-label="Pages de résultats">
+      {% if precedent %}<a class="button button-secondary" href="{{ precedent }}" rel="prev">← Précédent</a>{% endif %}
+      {% if suivant %}<a class="button button-secondary" href="{{ suivant }}" rel="next">Suivant →</a>{% endif %}
+    </nav>
+  {% endif %}
+{% elif premiere_page %}
+  <section class="empty-state">
+    <h2>Cette page n’existe pas.</h2>
+    <p>Il n’y a pas d’annonce aussi loin dans la liste.</p>
+    <a class="button" href="{{ premiere_page }}">Revenir à la première page</a>
+  </section>
 {% elif recherche %}
   <section class="empty-state">
     <h2>Aucun résultat pour « {{ recherche }} »</h2>
