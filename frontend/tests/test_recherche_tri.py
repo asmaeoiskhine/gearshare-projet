@@ -48,6 +48,8 @@ def test_ac_01_1_le_champ_transmet_la_recherche(
     assert titres(page.text) == ["Vélo de ville"]
     assert 'name="q"' in champ_recherche(page.text)
     assert 'value="vélo"' in champ_recherche(page.text)
+    assert 'id="q"' in champ_recherche(page.text)
+    assert '<label for="q">Rechercher un objet</label>' in page.text
 
 
 @pytest.mark.parametrize("q", ["", "   "])
@@ -123,12 +125,13 @@ def test_ac_01_12_meme_page_pour_un_visiteur_et_un_connecte(
 def test_ac_01_15_un_objet_indisponible_est_signale(
     visiteur: TestClient, faux_backend: FauxBackend
 ) -> None:
-    faux_backend.repond("GET", "/items", [annonce(disponible=False)])
+    faux_backend.repond("GET", "/items", [annonce(1), annonce(2, disponible=False)])
 
     page = visiteur.get("/items", params={"q": "objet"})
 
-    assert titres(page.text) == ["Objet 1"]
-    assert "Indisponible" in texte(page.text)
+    badges = re.findall(r'<span class="badge[^"]*">(.*?)</span>', page.text, re.S)
+    assert titres(page.text) == ["Objet 1", "Objet 2"]
+    assert [texte(badge) for badge in badges] == ["Disponible", "Indisponible"]
 
 
 def test_la_saisie_reaffichee_est_echappee(
@@ -239,7 +242,10 @@ def test_ac_02_13_un_tri_inconnu_affiche_l_ordre_par_defaut(
     assert page.status_code == 200
     assert "tri" not in parametres(faux_backend)
     assert titres(page.text) == ["Objet 1", "Objet 2"]
-    assert tri_selectionne(page.text) == []  # la première option : « Les plus récentes »
+    # Rien n'est sélectionné : le navigateur montre la première option, l'ordre par défaut.
+    assert tri_selectionne(page.text) == []
+    options = re.findall(r"<option [^>]*>.*?</option>", page.text)
+    assert options[0] == '<option value="">Les plus récentes</option>'
     assert 'role="alert"' not in page.text
 
 
@@ -351,11 +357,11 @@ def test_page_2_d_une_recherche_sans_resultat(
 ) -> None:
     faux_backend.repond("GET", "/items", [])
 
-    page = visiteur.get("/items", params={"q": "trottinette", "page": "2"})
+    page = visiteur.get("/items", params={"q": "vélo & co", "page": "2"})
 
     assert PAGE_INEXISTANTE in page.text
     assert AUCUN_RESULTAT not in page.text
-    assert lien(page.text, "première page") == "/items?q=trottinette"
+    assert lien(page.text, "première page") == "/items?q=v%C3%A9lo+%26+co"
 
 
 @pytest.mark.parametrize("numero", ["999999999999", "9" * 5000])

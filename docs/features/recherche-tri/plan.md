@@ -358,3 +358,26 @@ Supprimer les objets d'essai :
 ```bash
 docker compose exec db psql -U gearshare -d gearshare -c "DELETE FROM items WHERE titre LIKE 'Essai tri %'"
 ```
+
+## 7. Corrections après relecture
+
+Relecture de toute la branche par l'agent relecteur : aucune faille de sécurité et aucun défaut
+bloquant. Six points ont été corrigés.
+
+| # | Défaut trouvé | Correction |
+|---|---|---|
+| 1 | Une recherche démesurée (environ 50 000 caractères dans l'adresse) donnait une erreur 500 : `httpx` refuse l'adresse avec `InvalidURL`, que `api_client.py` n'attrapait pas | L'erreur devient un 422, et la page affiche « trop longue » avec la saisie conservée. Test : `test_une_recherche_demesuree_affiche_le_meme_message` |
+| 2 | L'échappement de `%`, `_`, `/` et `\` n'était testé que dans le titre | Descriptions ajoutées aux tests, et `test_les_caracteres_speciaux_sont_ordinaires_dans_la_description` |
+| 3 | Les majuscules n'étaient testées que dans le titre | `test_ac_01_4_les_majuscules_ne_comptent_pas_dans_la_description` |
+| 4 | Le badge « Disponible », l'option « Les plus récentes » et le libellé du champ n'étaient pas vérifiés | Vérifications ajoutées aux tests (F) d'AC-01.15, AC-02.13 et AC-01.1 |
+| 5 | Le lien « Revenir à la première page » n'était pas testé avec des caractères spéciaux | `test_page_2_d_une_recherche_sans_resultat` utilise « vélo & co » |
+| 6 | Le contour au clavier de la liste des tris était annulé par une règle CSS placée plus bas | La règle ne concerne plus `select` |
+
+- **Preuves** : le test du point 1 échouait avant la correction. Pour les points 2 à 5, chaque
+  protection a été retirée sur une copie du code, et les tests renforcés ont échoué.
+- **Le point 6 n'a pas de test** : il se vérifie au clavier pendant la recette (point 12).
+- **Limite restante** : au-delà d'environ 65 000 caractères dans l'adresse, le serveur répond lui-même
+  par une erreur 400, avant d'atteindre la page.
+
+**À traiter à part** : le contour au clavier des autres champs (`input` et `textarea`) est annulé de la
+même façon. Ce défaut est déjà présent sur `main` et n'est pas corrigé ici.

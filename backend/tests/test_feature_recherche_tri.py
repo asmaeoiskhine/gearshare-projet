@@ -128,6 +128,15 @@ def test_ac_01_4_les_majuscules_ne_comptent_pas(
     assert titres(client, q=q) == ["Vélo de ville"]
 
 
+def test_ac_01_4_les_majuscules_ne_comptent_pas_dans_la_description(
+    client: TestClient, db: Session, alice: User
+) -> None:
+    creer(db, alice, "Tente", description="Idéale pour le camping")
+    creer(db, alice, "Perceuse", description="Sans fil")
+
+    assert titres(client, q="CAMPING") == ["Tente"]
+
+
 def test_ac_01_5_une_partie_de_mot_suffit(client: TestClient, db: Session, alice: User) -> None:
     creer(db, alice, "Lot de vélos")
     creer(db, alice, "Perceuse")
@@ -139,7 +148,7 @@ def test_ac_01_6_le_pourcent_est_un_caractere_ordinaire(
     client: TestClient, db: Session, alice: User
 ) -> None:
     creer(db, alice, "Remise 50%")
-    creer(db, alice, "Perceuse")
+    creer(db, alice, "Perceuse", description="Sans fil")
 
     assert titres(client, q="%") == ["Remise 50%"]
 
@@ -148,7 +157,7 @@ def test_ac_01_7_le_tiret_bas_est_un_caractere_ordinaire(
     client: TestClient, db: Session, alice: User
 ) -> None:
     creer(db, alice, "cable_usb")
-    creer(db, alice, "Perceuse")
+    creer(db, alice, "Perceuse", description="Sans fil")
 
     assert titres(client, q="_") == ["cable_usb"]
 
@@ -158,9 +167,19 @@ def test_les_caracteres_d_echappement_sont_ordinaires(
     client: TestClient, db: Session, alice: User, q: str, attendu: str
 ) -> None:
     for titre in ["Clé 10/12", "Câble A\\B", "Perceuse"]:
-        creer(db, alice, titre)
+        creer(db, alice, titre, description="Sans fil")
 
     assert titres(client, q=q) == [attendu]
+
+
+@pytest.mark.parametrize("q", ["%", "_", "/", "\\"])
+def test_les_caracteres_speciaux_sont_ordinaires_dans_la_description(
+    client: TestClient, db: Session, alice: User, q: str
+) -> None:
+    creer(db, alice, "Trouvé", description=f"Avant {q} après")
+    creer(db, alice, "Perceuse", description="Sans fil")
+
+    assert titres(client, q=q) == ["Trouvé"]
 
 
 @pytest.mark.parametrize("q", ["", "   ", " " * 121])
