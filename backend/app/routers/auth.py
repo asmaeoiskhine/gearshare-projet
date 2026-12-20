@@ -8,8 +8,16 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.user import User
 from app.repositories.user import UserRepository
-from app.schemas.user import TokenRead, UserCreate, UserRead
+from app.schemas.user import (
+    DisplayNameUpdate,
+    EmailUpdate,
+    PasswordUpdate,
+    TokenRead,
+    UserCreate,
+    UserRead,
+)
 from app.services.auth import AuthService
+from app.services.compte import CompteService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -19,6 +27,13 @@ def get_auth_service(db: DbSession) -> AuthService:
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_compte_service(db: DbSession) -> CompteService:
+    return CompteService(UserRepository(db))
+
+
+CompteServiceDep = Annotated[CompteService, Depends(get_compte_service)]
 
 
 @router.post("/register", response_model=UserRead, status_code=201)
@@ -44,7 +59,7 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return TokenRead(
-        access_token=create_access_token(user.id),
+        access_token=create_access_token(user.id, user.token_version),
         token_type="bearer",
         expires_in=settings.jwt_expire_minutes * 60,
     )
@@ -53,3 +68,28 @@ def login(
 @router.get("/me", response_model=UserRead)
 def me(current_user: CurrentUser) -> User:
     return current_user
+
+
+@router.put("/me/password", status_code=204)
+def change_password(
+    payload: PasswordUpdate, current_user: CurrentUser, service: CompteServiceDep
+) -> None:
+    service.changer_mot_de_passe(
+        current_user, actuel=payload.current_password, nouveau=payload.new_password
+    )
+
+
+@router.put("/me/email", response_model=UserRead)
+def change_email(
+    payload: EmailUpdate, current_user: CurrentUser, service: CompteServiceDep
+) -> User:
+    return service.changer_email(
+        current_user, email=payload.email, mot_de_passe=payload.current_password
+    )
+
+
+@router.put("/me/display-name", response_model=UserRead)
+def change_display_name(
+    payload: DisplayNameUpdate, current_user: CurrentUser, service: CompteServiceDep
+) -> User:
+    return service.changer_nom(current_user, nom=payload.display_name)

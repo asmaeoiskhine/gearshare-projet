@@ -66,7 +66,7 @@ def client(db: Session) -> Iterator[TestClient]:
 def _bearer(user: User) -> dict[str, str]:
     # On fabrique le jeton directement : le login a ses propres tests,
     # les autres tests n'ont pas à le rejouer.
-    return {"Authorization": f"Bearer {create_access_token(user.id)}"}
+    return {"Authorization": f"Bearer {create_access_token(user.id, user.token_version)}"}
 
 
 @pytest.fixture

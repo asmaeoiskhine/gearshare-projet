@@ -21,6 +21,12 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # Copié dans le jeton : l'augmenter coupe toutes les sessions ouvertes.
+    token_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    # NULL tant que le profil n'a jamais été modifié.
+    profile_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     items: Mapped[list["Item"]] = relationship(back_populates="owner")
     reservations: Mapped[list["Reservation"]] = relationship(back_populates="borrower")
