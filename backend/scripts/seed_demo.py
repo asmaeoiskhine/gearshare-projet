@@ -1,7 +1,10 @@
 """Seed the development database with reusable GearShare demo accounts and listings.
 
-Run from the repository root:
-    docker compose exec -e DEMO_PASSWORD=<at-least-12-characters> backend python -m scripts.seed_demo
+Run automatically by the Compose "seed" service after the migrations, at each
+"docker compose up". To run it again by hand, from the repository root:
+    docker compose run --rm seed
+
+DEMO_PASSWORD (at least 12 characters) comes from the .env file.
 
 The password is used only when creating missing demo accounts. Existing accounts are not
 modified. This script is idempotent and only adds or updates the named demo records.
@@ -18,8 +21,8 @@ from app.models import Avis, Item, Reservation, User
 
 DEMO_USERS = (
     ("alice.demo@example.com", "Alice Démo"),
-    ("bob.demo@example.com", "Bastien Démo"),
-    ("charlie.demo@example.com", "Camille Démo"),
+    ("bastien.demo@example.com", "Bastien Démo"),
+    ("camille.demo@example.com", "Camille Démo"),
 )
 
 DEMO_ITEMS = (
@@ -45,28 +48,28 @@ DEMO_ITEMS = (
         True,
     ),
     (
-        "bob.demo@example.com",
+        "bastien.demo@example.com",
         "Vélo de ville",
         "Vélo confortable avec antivol et éclairage.",
         "9.00",
         True,
     ),
     (
-        "bob.demo@example.com",
+        "bastien.demo@example.com",
         "Appareil photo",
         "Appareil hybride avec objectif polyvalent.",
         "18.00",
         True,
     ),
     (
-        "bob.demo@example.com",
+        "bastien.demo@example.com",
         "Projecteur portable",
         "Projecteur compact avec câble HDMI.",
         "14.00",
         False,
     ),
     (
-        "charlie.demo@example.com",
+        "camille.demo@example.com",
         "Raquettes de tennis",
         "Paire de raquettes avec housses.",
         "7.50",
@@ -75,10 +78,10 @@ DEMO_ITEMS = (
 )
 
 DEMO_RESERVATIONS = (
-    ("Tente 2 places", "bob.demo@example.com", date(2027, 1, 10), date(2027, 1, 13), "en_attente"),
+    ("Tente 2 places", "bastien.demo@example.com", date(2027, 1, 10), date(2027, 1, 13), "en_attente"),
     (
         "Perceuse sans fil",
-        "charlie.demo@example.com",
+        "camille.demo@example.com",
         date(2027, 1, 12),
         date(2027, 1, 15),
         "en_attente",
@@ -86,7 +89,7 @@ DEMO_RESERVATIONS = (
     ("Vélo de ville", "alice.demo@example.com", date(2027, 2, 4), date(2027, 2, 7), "active"),
     (
         "Raquettes de tennis",
-        "bob.demo@example.com",
+        "bastien.demo@example.com",
         date(2026, 12, 10),
         date(2026, 12, 12),
         "terminee",
@@ -158,7 +161,7 @@ def main() -> None:
             reservations[(title, borrower_email)] = reservation
         db.flush()
 
-        completed = reservations[("Raquettes de tennis", "bob.demo@example.com")]
+        completed = reservations[("Raquettes de tennis", "bastien.demo@example.com")]
         review_exists = db.scalar(
             select(Avis.id).where(Avis.reservation_id == completed.id)
         )
@@ -182,7 +185,7 @@ def main() -> None:
         )
 
     print(f"Données de démonstration prêtes : {len(users)} comptes, {item_count} objets, {reservation_count} réservations.")
-    print("Comptes : alice.demo@example.com, bob.demo@example.com, charlie.demo@example.com")
+    print("Comptes : alice.demo@example.com, bastien.demo@example.com, camille.demo@example.com")
     print("Mot de passe partagé des comptes de démonstration : DEMO_PASSWORD")
 
 

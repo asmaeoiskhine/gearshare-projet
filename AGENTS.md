@@ -8,7 +8,8 @@ Plateforme de prêt de matériel entre étudiants. Ce fichier sert à Claude Cod
 
 - Backend : Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 17, PyJWT
 - Frontend : FastAPI + Jinja2, sans JavaScript, parle au backend uniquement par l'API REST
-- Docker Compose : `db`, `migrate` (applique les migrations puis s'arrête), `backend` (:8000),
+- Docker Compose : `db`, `migrate` (applique les migrations puis s'arrête), `seed` (crée les
+  données de démo de `backend/scripts/seed_demo.py` puis s'arrête), `backend` (:8000),
   `frontend` (:8080)
 - Tests : pytest. Backend : sur la base `gearshare_test`. Frontend : avec un faux backend
 
