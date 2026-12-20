@@ -73,7 +73,10 @@ class ItemRepository:
             stmt = stmt.where(Item.titre.ilike(f"%{q}%"))
         if disponible is not None:
             stmt = stmt.where(Item.disponible == disponible)
-        stmt = stmt.order_by(Item.id).offset(skip).limit(limit)
+        # Les objets disponibles d'abord, puis les plus récents. L'id est unique : sans lui, deux
+        # objets de même date pourraient changer de place d'une page à l'autre.
+        stmt = stmt.order_by(Item.disponible.desc(), Item.created_at.desc(), Item.id.desc())
+        stmt = stmt.offset(skip).limit(limit)
         return list(self.db.scalars(stmt))
 
     def add(self, item: Item) -> Item:
