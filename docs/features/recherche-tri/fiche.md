@@ -145,9 +145,9 @@ AC-02.4  Given un objet disponible noté 1,0 et un objet disponible sans avis
          When  je trie par meilleure note
          Then  l'objet sans avis vient après l'objet noté 1,0
 
-AC-02.5  Given deux objets disponibles affichés à 4,5, l'un avec 2 avis et l'autre avec 10
+AC-02.5  Given deux objets disponibles affichés à 4,5, l'un avec 2 avis et l'autre avec 11
          When  je trie par meilleure note
-         Then  celui qui a 10 avis vient en premier, même si sa moyenne avant arrondi est plus
+         Then  celui qui a 11 avis vient en premier, même si sa moyenne avant arrondi est plus
                basse
 
 AC-02.6  Given deux objets disponibles de même note et de même nombre d'avis, à 5 € et 8 € par jour
