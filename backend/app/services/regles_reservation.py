@@ -53,11 +53,12 @@ def verifier_paiement(reservation: Reservation, user_id: int) -> None:
 
 
 def verifier_annulation(reservation: Reservation, user_id: int) -> None:
-    if not est_concerne(reservation, user_id):
+    if reservation.statut == "en_attente":
+        # Le propriétaire ne retire pas une demande : il la refuse.
+        if user_id != reservation.borrower_id:
+            raise AccesRefuse("Seul l'emprunteur peut annuler une demande en attente")
+    elif not est_concerne(reservation, user_id):
         raise AccesRefuse("Seuls l'emprunteur et le propriétaire peuvent annuler cette réservation")
-    # Le propriétaire ne retire pas une demande : il la refuse.
-    if reservation.statut == "en_attente" and user_id != reservation.borrower_id:
-        raise AccesRefuse("Seul l'emprunteur peut annuler une demande en attente")
     if reservation.statut not in ("en_attente", "active"):
         raise ConflitMetier(
             f"Seule une demande en attente ou une réservation active peut être annulée "

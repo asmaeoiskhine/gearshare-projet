@@ -82,6 +82,22 @@ STATUT_DEMANDE = {
     "accepter": "active", "refuser": "refusee", "annuler": "annulee", "cloturer": "terminee",
 }
 ACTIONS = [*STATUT_DEMANDE, "payer", "laisser_avis"]
+# Qui a le droit de faire l'action, si le statut s'y prête. Les autres reçoivent toujours 403.
+A_LE_DROIT = {
+    "accepter": {"client_alice"},
+    "refuser": {"client_alice"},
+    "annuler": {"client_alice", "client_bob"},
+    "cloturer": {"client_alice"},
+    "payer": {"client_bob"},
+    "laisser_avis": {"client_bob"},
+}
+
+
+def code_du_refus(statut: str, qui: str, action: str) -> int:
+    """403 : pas le droit. 409 : le droit, mais pas dans ce statut."""
+    if (statut, qui, action) == ("en_attente", "client_alice", "annuler"):
+        return 403  # une demande ne s'annule que par l'emprunteur
+    return 409 if qui in A_LE_DROIT[action] else 403
 
 
 @pytest.mark.parametrize("action", ACTIONS)
@@ -113,16 +129,17 @@ def test_l_action_annoncee_est_celle_que_l_api_accepte(
     if attendu:
         assert response.is_success
     else:
-        assert response.status_code in (403, 409)
+        assert response.status_code == code_du_refus(statut, qui, action)
         db.refresh(reservation_en_attente)
         assert reservation_en_attente.statut == statut
         assert db.query(Avis).count() == 0
 
 
-def test_le_proprietaire_refuse_une_demande_mais_ne_l_annule_pas(
-    client_alice: TestClient, reservation_en_attente: Reservation
+@pytest.mark.parametrize("qui", ["client_alice", "client_carol"])
+def test_seul_l_emprunteur_annule_une_demande_en_attente(
+    request: pytest.FixtureRequest, reservation_en_attente: Reservation, qui: str
 ) -> None:
-    response = client_alice.patch(
+    response = request.getfixturevalue(qui).patch(
         f"/reservations/{reservation_en_attente.id}", json={"statut": "annulee"}
     )
 
