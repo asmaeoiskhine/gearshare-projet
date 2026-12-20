@@ -18,7 +18,7 @@ Projet du cours « Fullstack data application » (ESIEE, E5), par Asmae Oiskhine
 ```bash
 git clone https://github.com/asmaeoiskhine/gearshare-projet.git
 cd gearshare-projet
-cp .env.example .env          # puis remplacer JWT_SECRET par le résultat de : openssl rand -hex 32
+cp .env.example .env          # facultatif en local : remplacer JWT_SECRET par le résultat de openssl rand -hex
 docker compose up --build
 ```
 
