@@ -274,6 +274,49 @@ AC-05.5  Given un objet qui n'existe pas
          Then  il m'est répondu que l'objet est introuvable
 ```
 
+### US-06 — Ne pas laisser un emprunteur annuler un prêt commencé
+
+En tant que prêteur, je veux que l'emprunteur ne puisse plus annuler un prêt commencé afin qu'il ne
+contourne pas l'US-02 en annulant, puis en supprimant son compte avec mon objet.
+
+Cette règle remplace en partie AC-05.2 de la fiche « Mes réservations », où l'emprunteur peut annuler
+une réservation confirmée quelles que soient ses dates.
+
+```text
+AC-06.1  Given une réservation payée dont je suis l'emprunteur, et la date de début est aujourd'hui
+               ou passée (prêt en cours ou à clôturer)
+         When  je tente de l'annuler
+         Then  l'action est refusée avec un message et la réservation ne change pas
+
+AC-06.2  Given la même réservation
+         When  je consulte la page de l'objet
+         Then  « Annuler » ne m'est pas proposé
+
+AC-06.3  Given une réservation à venir dont je suis l'emprunteur
+         When  je l'annule avant la date de début
+         Then  elle est annulée et son créneau est de nouveau libre, comme aujourd'hui
+
+AC-06.4  Given un prêt en cours ou à clôturer dont je suis le prêteur
+         When  je consulte la page de l'objet
+         Then  « Annuler » et « Clôturer le prêt » me sont proposés, et les deux actions marchent
+
+AC-06.5  Given un visiteur non connecté
+         When  il tente d'annuler un prêt commencé
+         Then  l'action est refusée : il doit se connecter, et la réservation ne change pas
+
+AC-06.6  Given un prêt commencé dont je ne suis ni le prêteur ni l'emprunteur
+         When  je tente de l'annuler
+         Then  l'action est refusée faute de droits, sans rien révéler de son état
+
+AC-06.7  Given une réservation qui n'existe pas
+         When  je tente de l'annuler
+         Then  il m'est répondu qu'elle est introuvable
+
+AC-06.8  Given une demande en attente que j'ai envoyée, même si sa date de début est passée
+         When  je la retire
+         Then  elle est annulée, comme aujourd'hui
+```
+
 ## 5. Hors périmètre
 
 - Suppression d'un compte par un administrateur : ce rôle n'existe pas.
@@ -290,6 +333,8 @@ AC-05.5  Given un objet qui n'existe pas
 
 - **Prêteur qui ne clôture jamais** : l'emprunteur reste bloqué sans limite de temps, car seul le
   prêteur peut clôturer.
+- **Objet jamais remis** : dès la date de début, l'emprunteur ne peut plus annuler, même s'il n'a pas
+  reçu l'objet. Il doit demander au prêteur d'annuler ou de clôturer.
 - **Réservation « paiement requis »** : personne ne peut l'annuler et elle n'expire pas. La
   personne reste bloquée jusqu'au paiement, puis jusqu'à l'annulation ou la clôture. Le prêteur
   dépend entièrement de l'emprunteur. Ce point sera traité à part, avec la binôme d'Asmae.
@@ -306,7 +351,7 @@ AC-05.5  Given un objet qui n'existe pas
 | Couche | Impact |
 |---|---|
 | Base de données (tables, contraintes, migration) | Une migration, avec `downgrade()`, pour ajouter à `users` la date de suppression, vide pour un compte actif. `email` et `password_hash` sont obligatoires et `email` est unique (`uq_users_email`) : il faut soit les rendre facultatifs, soit y mettre une valeur neutre. La ligne de `users` est gardée, donc `fk_reservations_borrower` n'est pas touchée et la cascade `fk_items_owner` ne se déclenche pas. |
-| Modèle métier (règles, où elles sont vérifiées) | Dans les services : mot de passe exact, réservations qui bloquent (statuts `a_payer` et `active`, en tant qu'emprunteur ou propriétaire), annulation et refus des demandes `en_attente`, retrait ou effacement des objets, anonymisation. Le tout dans une seule transaction. La suppression d'un objet est refusée s'il a une réservation `a_payer` ou `active`. La réservation d'un objet retiré doit aussi être refusée. Dans le schéma d'entrée : mot de passe et case cochée. |
+| Modèle métier (règles, où elles sont vérifiées) | Dans les services : mot de passe exact, réservations qui bloquent (statuts `a_payer` et `active`, en tant qu'emprunteur ou propriétaire), annulation et refus des demandes `en_attente`, retrait ou effacement des objets, anonymisation. Le tout dans une seule transaction. La suppression d'un objet est refusée s'il a une réservation `a_payer` ou `active`. L'annulation par l'emprunteur est refusée dès la date de début : cette règle dépend désormais de la date du jour à Paris. La réservation d'un objet retiré doit aussi être refusée. Dans le schéma d'entrée : mot de passe et case cochée. |
 | API (routes, codes de statut) | Une action de suppression à ajouter, dont le refus renvoie la liste des réservations qui bloquent. La suppression d'un objet gagne un cas de refus. Les réponses sur un objet doivent dire s'il est retiré. La liste des objets et le profil public changent de comportement. |
 | Autorisation (qui a le droit de quoi) | Chacun supprime uniquement son compte, désigné par le jeton (`CurrentUser`). La coupure des sessions existe déjà (`token_version`). |
 | Frontend (écrans, formulaires) | Nouvelle section sur « Mon compte » avec mot de passe, case à cocher et liste de ce qui bloque ; message sur la page de connexion ; page d'un objet retiré ; pas de lien vers le profil d'un utilisateur supprimé ; nouvel appel dans `api_client.py`. |
@@ -318,6 +363,9 @@ AC-05.5  Given un objet qui n'existe pas
   - **Contournement par la suppression d'un objet.** Aujourd'hui, un propriétaire peut supprimer un
     objet même s'il est prêté, ce qui efface ses réservations, ses paiements et ses avis. Un prêteur
     bloqué pourrait donc supprimer l'objet, puis son compte. L'US-05 ferme ce contournement.
+  - **Contournement par l'annulation.** Aujourd'hui, un emprunteur peut annuler un prêt déjà commencé.
+    Il pourrait donc garder l'objet, annuler, puis supprimer son compte. L'US-06 ferme ce
+    contournement.
   - Le nom « Utilisateur supprimé » peut être choisi par n'importe qui à l'inscription. Il ne doit
     donc jamais servir à reconnaître un compte supprimé.
   - L'action est irréversible : une personne qui a la session et le mot de passe peut détruire le
@@ -351,6 +399,7 @@ Toutes les décisions ont été prises par Asmae pendant le cadrage.
 | Et avec une réservation « paiement requis » ? | Non, limite connue | Faire de son annulation un prérequis | **A** : cette annulation sera traitée à part, avec la binôme, car elle touche aussi au paiement Stripe. |
 | Que deviennent les demandes en attente ? | Elles bloquent la suppression | Les demandes envoyées sont annulées, les demandes reçues sont refusées | **B** : rien n'est payé ni promis, et chaque demande reçoit une réponse. |
 | Peut-on supprimer un objet qui a une réservation engagée ? | Non, c'est interdit dans cette feature | Oui, comme aujourd'hui, et c'est une limite connue | **A** : sinon un prêteur bloqué contournerait la règle en supprimant l'objet. Les objets dont les prêts sont terminés restent une limite connue. |
+| L'emprunteur peut-il annuler un prêt commencé ? | Non, à partir de la date de début ; le prêteur garde « Annuler » et « Clôturer » | Oui, comme aujourd'hui, et c'est une limite connue | **A** : sinon la règle du prêt en cours ne protège plus le prêteur. Cela modifie une règle de « Mes réservations » ; la binôme est prévenue. |
 | Comment confirmer ? | Mot de passe et case « Je comprends que c'est définitif » | Un simple bouton | **A** : l'action est définitive, et une session laissée ouverte ne doit pas suffire. |
 | Quand la suppression prend-elle effet ? | Immédiatement, sans retour possible | Après un délai de rétractation | **A** : plus simple pour un MVP, et les données disparaissent tout de suite. |
 | Que voit-on en cas de blocage ? | La liste des réservations qui bloquent | Un message général | **A** : la personne sait exactement quoi régler. |
@@ -368,7 +417,7 @@ Toutes les décisions ont été prises par Asmae pendant le cadrage.
 
 ## 8. MVP et itérations suivantes
 
-- **MVP** : US-01 à US-05, livrées ensemble. Supprimer un compte sans retirer ses annonces ou sans
+- **MVP** : US-01 à US-06, livrées ensemble. Supprimer un compte sans retirer ses annonces ou sans
   protéger l'historique des autres créerait de nouveaux problèmes.
 - **V2 et plus tard / backlog** : rien n'est encore réparti. Les candidats sont dans le hors
   périmètre (section 5). Le déblocage des deux limites connues, « paiement requis » et prêteur qui
