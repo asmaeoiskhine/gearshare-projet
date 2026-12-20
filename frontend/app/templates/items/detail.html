@@ -28,7 +28,7 @@
   <p class="alerte alerte-succes" role="status">Le prêt est clôturé. L'emprunteur peut maintenant laisser un avis.</p>
 {% endif %}
 {% if params.get("cloture") == "impossible" %}
-  <p class="alerte alerte-erreur" role="alert">Seul un prêt en cours peut être clôturé.</p>
+  <p class="alerte alerte-erreur" role="alert">Ce prêt ne peut pas être clôturé.</p>
 {% endif %}
 {% if params.get("avis") == "ok" %}
   <p class="alerte alerte-succes" role="status">Merci, votre avis est enregistré.</p>
@@ -73,98 +73,95 @@
     <section class="panel">
       <div class="panel-heading">
         <h2>Demandes et réservations</h2>
-        {% if reservations is not none %}
-          <span class="panel-count">{{ reservations|length }} au total</span>
+        {% if creneaux is not none %}
+          <span class="panel-count">{{ creneaux|length }} au total</span>
         {% endif %}
       </div>
 
-      {% if reservations is none %}
+      {% if erreurs_avis %}
+        <div class="alerte alerte-erreur" role="alert">
+          <ul>
+            {% for message in erreurs_avis %}
+              <li>{{ message }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      {% if creneaux is none %}
         <div class="empty-state">
           <span class="empty-state-mark" aria-hidden="true">↗</span>
           <h2>Connectez-vous pour continuer</h2>
           <p>Les réservations et demandes sont accessibles aux membres GearShare.</p>
           <a class="button" href="/connexion?suivant=/items/{{ item.id }}">Se connecter</a>
         </div>
-      {% elif reservations %}
-        {% if erreurs_avis %}
-          <div class="alerte alerte-erreur" role="alert">
-            <ul>
-              {% for message in erreurs_avis %}
-                <li>{{ message }}</li>
-              {% endfor %}
-            </ul>
-          </div>
-        {% endif %}
+      {% elif creneaux %}
         <div class="reservation-list">
-          {% for reservation in reservations %}
+          {% for creneau in creneaux %}
             <article class="reservation-card">
               <div class="reservation-card-heading">
-                <div>
-                  <strong>Du {{ reservation.date_debut }} au {{ reservation.date_fin }}</strong>
-                  {% if reservation.avis %}
-                    <p class="reservation-dates">Avis : ★ {{ reservation.avis.note }} / 5</p>
-                  {% endif %}
-                </div>
-                <span class="badge badge-{{ reservation.statut }}">
-                  {% if reservation.statut == "en_attente" %}En attente
-                  {% elif reservation.statut == "a_payer" %}Paiement requis
-                  {% elif reservation.statut == "active" %}Confirmée
-                  {% elif reservation.statut == "refusee" %}Refusée
-                  {% elif reservation.statut == "annulee" %}Annulée
-                  {% elif reservation.statut == "terminee" %}Terminée
-                  {% endif %}
-                </span>
+                <strong>Du {{ creneau.date_debut }} au {{ creneau.date_fin }}</strong>
+                <span class="badge badge-{{ creneau.statut }}">{{ LIBELLES_STATUT[creneau.statut] }}</span>
               </div>
 
-              {% if reservation.statut == "en_attente" %}
+              {% if creneau.statut == "en_attente" %}
                 <p class="reservation-dates">Le prêteur doit confirmer cette demande.</p>
-                <div class="reservation-actions">
-                  <form method="post" action="/reservations/{{ reservation.id }}">
+              {% elif creneau.statut == "a_payer" %}
+                <p class="reservation-dates">Le prêteur a accepté la demande. Seul l’emprunteur peut confirmer le prêt en payant par carte.</p>
+              {% endif %}
+
+              {# Le backend dit ce qui est permis (peut_...), et refuse de toute façon le reste. #}
+              <div class="reservation-actions">
+                {% if creneau.peut_accepter %}
+                  <form method="post" action="/reservations/{{ creneau.id }}">
                     <input type="hidden" name="statut" value="active">
                     <input type="hidden" name="item_id" value="{{ item.id }}">
                     <button type="submit">Accepter</button>
                   </form>
-                  <form method="post" action="/reservations/{{ reservation.id }}">
+                {% endif %}
+                {% if creneau.peut_refuser %}
+                  <form method="post" action="/reservations/{{ creneau.id }}">
                     <input type="hidden" name="statut" value="refusee">
                     <input type="hidden" name="item_id" value="{{ item.id }}">
                     <button type="submit" class="button-secondary">Refuser</button>
                   </form>
-                  <form method="post" action="/reservations/{{ reservation.id }}">
-                    <input type="hidden" name="statut" value="annulee">
-                    <input type="hidden" name="item_id" value="{{ item.id }}">
-                    <button type="submit" class="button-danger">Retirer la demande</button>
-                  </form>
-                </div>
-              {% elif reservation.statut == "a_payer" %}
-                <p class="reservation-dates">Le prêteur a accepté la demande. Seul l’emprunteur peut confirmer le prêt en payant par carte.</p>
-                <div class="reservation-actions">
-                  <form method="post" action="/items/{{ item.id }}/reservations/{{ reservation.id }}/payer">
+                {% endif %}
+                {% if creneau.peut_payer %}
+                  <form method="post" action="/items/{{ item.id }}/reservations/{{ creneau.id }}/payer">
                     <button type="submit">Payer par carte avec Stripe</button>
                   </form>
-                </div>
-              {% elif reservation.statut == "active" %}
-                <div class="reservation-actions">
-                  <form method="post" action="/reservations/{{ reservation.id }}">
+                {% endif %}
+                {% if creneau.peut_annuler %}
+                  <form method="post" action="/reservations/{{ creneau.id }}">
                     <input type="hidden" name="statut" value="annulee">
                     <input type="hidden" name="item_id" value="{{ item.id }}">
-                    <button type="submit" class="button-secondary">Annuler</button>
+                    {% if creneau.statut == "en_attente" %}
+                      <button type="submit" class="button-danger">Retirer la demande</button>
+                    {% else %}
+                      <button type="submit" class="button-secondary">Annuler</button>
+                    {% endif %}
                   </form>
-                  <form method="post" action="/reservations/{{ reservation.id }}">
+                {% endif %}
+                {% if creneau.peut_cloturer %}
+                  <form method="post" action="/reservations/{{ creneau.id }}">
                     <input type="hidden" name="statut" value="terminee">
                     <input type="hidden" name="item_id" value="{{ item.id }}">
                     <button type="submit">Clôturer le prêt</button>
                   </form>
-                </div>
-              {% elif reservation.statut == "terminee" and not reservation.avis %}
-                {% set saisie_ici = saisie_avis if saisie_avis and saisie_avis.reservation_id == reservation.id else none %}
-                <form method="post" action="/reservations/{{ reservation.id }}/avis" class="review-form">
+                {% endif %}
+              </div>
+
+              {% if creneau.peut_laisser_avis %}
+                {% set saisie_ici = saisie_avis if saisie_avis and saisie_avis.reservation_id == creneau.id else none %}
+                <form method="post" action="/reservations/{{ creneau.id }}/avis" class="review-form">
                   <p class="reservation-dates">Votre prêt est terminé. Partagez votre expérience.</p>
                   <input type="hidden" name="item_id" value="{{ item.id }}">
-                  <label for="note-{{ reservation.id }}">Votre note (de 1 à 5)</label>
-                  <input type="number" id="note-{{ reservation.id }}" name="note" min="1" max="5" step="1"
+                  <label for="note-{{ creneau.id }}">Votre note (de 1 à 5)</label>
+                  <input type="number" id="note-{{ creneau.id }}" name="note" min="1" max="5" step="1"
                          value="{{ saisie_ici.note if saisie_ici else '' }}" required>
-                  <label for="commentaire-{{ reservation.id }}">Commentaire (facultatif)</label>
-                  <textarea id="commentaire-{{ reservation.id }}" name="commentaire" maxlength="1000">{{ saisie_ici.commentaire if saisie_ici else '' }}</textarea>
+                  <label for="commentaire-{{ creneau.id }}">Commentaire (facultatif)</label>
+                  <textarea id="commentaire-{{ creneau.id }}" name="commentaire" maxlength="1000">{{ saisie_ici.commentaire if saisie_ici else '' }}</textarea>
+                  <p class="reservation-dates">Votre avis sera public, sans votre nom.</p>
                   <button type="submit">Envoyer mon avis</button>
                 </form>
               {% endif %}
@@ -175,33 +172,53 @@
         <div class="empty-state">
           <span class="empty-state-mark" aria-hidden="true">⌁</span>
           <h2>Pas encore de demande</h2>
-          <p>Choisissez vos dates pour envoyer la première demande.</p>
+          {% if peut_reserver %}<p>Choisissez vos dates pour envoyer la première demande.</p>{% endif %}
         </div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <h2>Avis</h2>
+      {% if avis %}
+        <ul class="avis-list">
+          {% for un_avis in avis %}
+            <li>
+              <strong>{{ un_avis.note }} / 5</strong> — le {{ un_avis.date_avis }}
+              {% if un_avis.commentaire %}<p>{{ un_avis.commentaire }}</p>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>Cet objet n'a pas encore d'avis.</p>
       {% endif %}
     </section>
   </div>
 
+  {# Pas de panneau pour le propriétaire d'un objet disponible. Les erreurs restent affichées
+     même sans le formulaire : si l'objet devient indisponible pendant la saisie,
+     l'utilisateur doit voir pourquoi sa demande est refusée. #}
+  {% if creneaux is none or peut_reserver or erreurs or not item.disponible %}
   <aside class="booking-panel">
     <p class="eyebrow">Prêt à partager</p>
     <h2>Demander cet objet</h2>
-    <p>Choisissez vos dates. Le prêteur confirmera ensuite la demande.</p>
     <div class="booking-price">{{ item.tarif_jour }} € <small>/ jour</small></div>
 
+    {% if erreurs %}
+      <div class="alerte alerte-erreur" role="alert">
+        <ul>
+          {% for message in erreurs %}
+            <li>{{ message }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
     {% if not item.disponible %}
       <p class="alerte alerte-info" role="status">Cet objet n’est pas disponible pour le moment.</p>
-    {% elif reservations is none %}
+    {% elif creneaux is none %}
       <a class="button" href="/connexion?suivant=/items/{{ item.id }}">Connectez-vous pour demander</a>
       <p>Vous n’avez pas encore de compte ? <a href="/inscription">Créer un compte</a></p>
-    {% else %}
-      {% if erreurs %}
-        <div class="alerte alerte-erreur" role="alert">
-          <ul>
-            {% for message in erreurs %}
-              <li>{{ message }}</li>
-            {% endfor %}
-          </ul>
-        </div>
-      {% endif %}
+    {% elif peut_reserver %}
+      <p>Choisissez vos dates. Le prêteur confirmera ensuite la demande.</p>
       <form method="post" action="/items/{{ item.id }}/reservations" class="booking-form">
         <label for="date_debut">Date de début</label>
         <input type="date" id="date_debut" name="date_debut"
@@ -211,8 +228,9 @@
                value="{{ saisie.date_fin if saisie else '' }}" required>
         <button type="submit">Envoyer ma demande</button>
       </form>
-      <p>La réservation sera confirmée après l’accord du prêteur.</p>
+      <p>La réservation sera confirmée après l’accord du prêteur et le paiement.</p>
     {% endif %}
   </aside>
+  {% endif %}
 </div>
 {% endblock %}

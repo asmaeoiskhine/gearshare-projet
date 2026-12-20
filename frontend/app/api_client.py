@@ -109,15 +109,22 @@ class ApiClient:
     def get_item(self, item_id: int) -> dict[str, Any]:
         return self._send("GET", f"/items/{item_id}")
 
+    def get_item_actions(self, token: str | None, item_id: int) -> dict[str, bool]:
+        return self._send("GET", f"/items/{item_id}/actions", token=token)
+
     def create_item(self, token: str | None, data: dict[str, Any]) -> dict[str, Any]:
         return self._send("POST", "/items", token=token, json=data)
 
     # --- réservations ----------------------------------------------------
 
-    def list_reservations(self, token: str | None, item_id: int) -> list[dict[str, Any]]:
-        return self._send(
-            "GET", "/reservations", token=token, params={"item_id": item_id, "limit": 100}
-        )
+    def list_creneaux(self, token: str | None, item_id: int) -> list[dict[str, Any]]:
+        return self._send("GET", f"/items/{item_id}/creneaux", token=token)
+
+    def list_prets(self, token: str | None) -> list[dict[str, Any]]:
+        return self._send("GET", "/reservations/prets", token=token)
+
+    def list_emprunts(self, token: str | None) -> list[dict[str, Any]]:
+        return self._send("GET", "/reservations/emprunts", token=token)
 
     def create_reservation(
         self, token: str | None, item_id: int, date_debut: date, date_fin: date
@@ -150,6 +157,10 @@ class ApiClient:
         )
 
     # --- avis (feature avis) ------------------------------------------------
+
+    def list_avis(self, item_id: int) -> list[dict[str, Any]]:
+        # Public : pas de jeton
+        return self._send("GET", f"/items/{item_id}/avis")
 
     def create_avis(
         self, token: str | None, reservation_id: int, note: int | str, commentaire: str | None

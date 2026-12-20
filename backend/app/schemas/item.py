@@ -50,3 +50,9 @@ class ItemRead(BaseModel):
     # Réputation (feature avis) : calculée à la lecture. Pas de moyenne sans avis.
     note_moyenne: float | None
     nombre_avis: int
+
+
+class ItemActionsRead(BaseModel):
+    """Ce que l'utilisateur connecté peut faire avec cet objet."""
+
+    peut_reserver: bool

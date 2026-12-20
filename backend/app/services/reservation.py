@@ -1,11 +1,73 @@
+from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import AccesRefuse, ConflitMetier, RessourceIntrouvable
+from app.models.avis import Avis
+from app.models.item import Item
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
+from app.services.regles_reservation import (
+    est_concerne,
+    est_permis,
+    statut_affiche,
+    verifier_acceptation,
+    verifier_annulation,
+    verifier_avis,
+    verifier_cloture,
+    verifier_paiement,
+    verifier_refus,
+    verifier_reservation,
+)
+
+
+@dataclass(frozen=True)
+class Creneau:
+    """Une réservation vue depuis la page de l'objet : sans l'emprunteur."""
+
+    id: int
+    date_debut: date
+    date_fin: date
+    statut: str
+    peut_accepter: bool
+    peut_refuser: bool
+    peut_payer: bool
+    peut_annuler: bool
+    peut_cloturer: bool
+    peut_laisser_avis: bool
+
+
+@dataclass(frozen=True)
+class Pret:
+    """Une réservation vue par le propriétaire de l'objet."""
+
+    id: int
+    date_debut: date
+    date_fin: date
+    statut: str
+    emprunteur: str
+    avis: Avis | None
+
+
+@dataclass(frozen=True)
+class PretsParItem:
+    item: Item
+    prets: list[Pret]
+
+
+@dataclass(frozen=True)
+class Emprunt:
+    """Une réservation vue par l'emprunteur."""
+
+    id: int
+    item: Item
+    proprietaire: str
+    date_debut: date
+    date_fin: date
+    statut: str
+    avis: Avis | None
 
 
 class ReservationService:
@@ -15,23 +77,88 @@ class ReservationService:
         self.reservations = reservations
         self.items = items
 
-    def get(self, reservation_id: int) -> Reservation:
+    def _get(self, reservation_id: int) -> Reservation:
+        # Privée : elle ne vérifie aucun droit. Pour lire une réservation, voir `consulter`.
         reservation = self.reservations.get(reservation_id)
         if reservation is None:
             raise RessourceIntrouvable(f"Réservation {reservation_id} introuvable")
         return reservation
 
-    def lister(self, *, item_id: int | None, skip: int, limit: int) -> list[Reservation]:
-        return self.reservations.list_all(item_id=item_id, skip=skip, limit=limit)
+    def consulter(self, reservation_id: int, *, current_user_id: int) -> Reservation:
+        reservation = self._get(reservation_id)
+        if not est_concerne(reservation, current_user_id):
+            raise AccesRefuse("Cette réservation ne vous concerne pas")
+        return reservation
+
+    def lister(
+        self, *, current_user_id: int, item_id: int | None, skip: int, limit: int
+    ) -> list[Reservation]:
+        return self.reservations.list_concernant(
+            current_user_id, item_id=item_id, skip=skip, limit=limit
+        )
+
+    def creneaux(self, item_id: int, *, current_user_id: int, aujourdhui: date) -> list[Creneau]:
+        if self.items.get(item_id) is None:
+            raise RessourceIntrouvable(f"Item {item_id} introuvable")
+        return [
+            Creneau(
+                id=r.id,
+                date_debut=r.date_debut,
+                date_fin=r.date_fin,
+                statut=statut_affiche(r, aujourdhui),
+                peut_accepter=est_permis(verifier_acceptation, r, current_user_id),
+                peut_refuser=est_permis(verifier_refus, r, current_user_id),
+                peut_payer=est_permis(verifier_paiement, r, current_user_id),
+                peut_annuler=est_permis(verifier_annulation, r, current_user_id),
+                peut_cloturer=est_permis(verifier_cloture, r, current_user_id),
+                peut_laisser_avis=est_permis(verifier_avis, r, current_user_id, r.avis),
+            )
+            for r in self.reservations.list_creneaux(item_id)
+        ]
+
+    def peut_reserver(self, item_id: int, *, current_user_id: int) -> bool:
+        item = self.items.get(item_id)
+        if item is None:
+            raise RessourceIntrouvable(f"Item {item_id} introuvable")
+        return est_permis(verifier_reservation, item, current_user_id)
+
+    def mes_prets(self, *, current_user_id: int, aujourdhui: date) -> list[PretsParItem]:
+        # Les réservations arrivent de la plus récente à la plus ancienne. Un dict garde
+        # l'ordre d'insertion : les objets sont donc classés par leur prêt le plus récent.
+        par_item: dict[int, PretsParItem] = {}
+        for r in self.reservations.list_prets(current_user_id):
+            groupe = par_item.setdefault(r.item_id, PretsParItem(item=r.item, prets=[]))
+            groupe.prets.append(
+                Pret(
+                    id=r.id,
+                    date_debut=r.date_debut,
+                    date_fin=r.date_fin,
+                    statut=statut_affiche(r, aujourdhui),
+                    emprunteur=r.borrower.display_name,
+                    avis=r.avis,
+                )
+            )
+        return list(par_item.values())
+
+    def mes_emprunts(self, *, current_user_id: int, aujourdhui: date) -> list[Emprunt]:
+        return [
+            Emprunt(
+                id=r.id,
+                item=r.item,
+                proprietaire=r.item.owner.display_name,
+                date_debut=r.date_debut,
+                date_fin=r.date_fin,
+                statut=statut_affiche(r, aujourdhui),
+                avis=r.avis,
+            )
+            for r in self.reservations.list_emprunts(current_user_id)
+        ]
 
     def creer(self, *, item_id: int, borrower_id: int, debut: date, fin: date) -> Reservation:
         item = self.items.get(item_id)
         if item is None:
             raise RessourceIntrouvable(f"Item {item_id} introuvable")
-        if item.owner_id == borrower_id:
-            raise ConflitMetier("Vous ne pouvez pas réserver votre propre matériel")
-        if not item.disponible:
-            raise ConflitMetier("Ce matériel n'est pas disponible")
+        verifier_reservation(item, borrower_id)
         if self.reservations.find_chevauchements(item_id, debut, fin):
             raise ConflitMetier("Ce créneau est déjà réservé")
         try:
@@ -51,48 +178,28 @@ class ReservationService:
             raise
 
     def annuler(self, reservation_id: int, *, current_user_id: int) -> Reservation:
-        reservation = self.get(reservation_id)
-        if reservation.statut == "en_attente":
-            if current_user_id != reservation.borrower_id:
-                raise AccesRefuse("Seul l'emprunteur peut annuler une demande en attente")
-        elif current_user_id not in (reservation.borrower_id, reservation.item.owner_id):
-            raise AccesRefuse("Seuls l'emprunteur et le propriétaire peuvent annuler cette réservation")
-        if reservation.statut not in ("en_attente", "active"):
-            raise ConflitMetier(
-                f"Seule une demande en attente ou une réservation active peut être annulée "
-                f"(statut actuel : {reservation.statut})"
-            )
+        reservation = self._get(reservation_id)
+        verifier_annulation(reservation, current_user_id)
         reservation.statut = "annulee"
         return self.reservations.save(reservation)
 
     def accepter(self, reservation_id: int, *, current_user_id: int) -> Reservation:
-        reservation = self.get(reservation_id)
-        if current_user_id != reservation.item.owner_id:
-            raise AccesRefuse("Seul le propriétaire du matériel peut accepter cette demande")
-        if reservation.statut != "en_attente":
-            raise ConflitMetier("Seule une demande en attente peut être acceptée")
+        """Accepter ne confirme pas le prêt : il reste à payer (feature paiement-stripe)."""
+        reservation = self._get(reservation_id)
+        verifier_acceptation(reservation, current_user_id)
         reservation.statut = "a_payer"
         return self.reservations.save(reservation)
 
     def refuser(self, reservation_id: int, *, current_user_id: int) -> Reservation:
-        reservation = self.get(reservation_id)
-        if current_user_id != reservation.item.owner_id:
-            raise AccesRefuse("Seul le propriétaire du matériel peut refuser cette demande")
-        if reservation.statut != "en_attente":
-            raise ConflitMetier("Seule une demande en attente peut être refusée")
+        reservation = self._get(reservation_id)
+        verifier_refus(reservation, current_user_id)
         reservation.statut = "refusee"
         return self.reservations.save(reservation)
 
     def terminer(self, reservation_id: int, *, current_user_id: int) -> Reservation:
         """Clôturer le prêt : le matériel est revenu (prérequis de la feature avis)."""
-        reservation = self.get(reservation_id)
-        # Seul le prêteur sait que le matériel est revenu
-        if current_user_id != reservation.item.owner_id:
-            raise AccesRefuse("Seul le propriétaire du matériel peut clôturer ce prêt")
-        if reservation.statut != "active":
-            raise ConflitMetier(
-                f"Seul un prêt en cours peut être clôturé (statut actuel : {reservation.statut})"
-            )
+        reservation = self._get(reservation_id)
+        verifier_cloture(reservation, current_user_id)
         reservation.statut = "terminee"
         return self.reservations.save(reservation)
 

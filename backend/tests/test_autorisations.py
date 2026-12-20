@@ -3,12 +3,25 @@
 | Action                              | Qui a le droit                                  |
 |-------------------------------------|-------------------------------------------------|
 | GET /items, GET /items/{id}         | tout le monde                                   |
+| GET /items/{id}/avis                | tout le monde (sans auteur ni réservation)      |
+| GET /items/{id}/creneaux            | connecté (sans emprunteur)                      |
+| GET /items/{id}/actions             | connecté                                        |
 | POST /items                         | connecté ; propriétaire = l'utilisateur du jeton |
 | PUT, PATCH, DELETE /items/{id}      | le propriétaire seulement (sinon 403)           |
 | POST /reservations                  | connecté, sauf le propriétaire de l'objet (409) |
-| GET /reservations, /reservations/id | connecté                                        |
+| GET /reservations                   | connecté ; seulement celles qui le concernent   |
+| GET /reservations/{id}              | l'emprunteur ou le propriétaire (sinon 403)     |
+| GET /reservations/prets             | connecté ; seulement ses prêts                  |
+| GET /reservations/emprunts          | connecté ; seulement ses emprunts               |
 | PATCH /reservations/{id} (annuler)  | l'emprunteur ou le propriétaire (sinon 403)     |
+|   ... une demande en attente        | l'emprunteur seulement (sinon 403)              |
+| PATCH /reservations/{id} (accepter, refuser, clôturer) | le propriétaire (sinon 403)  |
+| POST /reservations/{id}/paiement    | l'emprunteur (sinon 403)                        |
 | GET /auth/me                        | connecté                                        |
+
+Les avis, les créneaux, les actions, les prêts et les emprunts sont testés dans
+test_feature_mes_reservations.py. Qui peut faire quoi selon le statut d'une réservation :
+test_integration_demandes.py.
 
 Le vélo (`item_velo`) appartient à Alice ; Bob l'a réservé (`reservation_active`).
 """
@@ -153,17 +166,26 @@ def test_borrower_id_dans_le_corps_est_refuse(
 # --- GET /reservations et GET /reservations/{id} ----------------------------------------------
 
 
-@pytest.mark.parametrize(("qui", "attendu"), [("client", 401), ("client_alice", 200), ("client_bob", 200)])
+@pytest.mark.parametrize(
+    ("qui", "attendu", "nombre"),
+    [("client", 401, None), ("client_alice", 200, 1), ("client_bob", 200, 1), ("client_carol", 200, 0)],
+)
 def test_lister_les_reservations_demande_d_etre_connecte(
-    request: pytest.FixtureRequest, qui: str, attendu: int, reservation_active: Reservation
+    request: pytest.FixtureRequest, qui: str, attendu: int, nombre: int | None,
+    reservation_active: Reservation,
 ) -> None:
     response = request.getfixturevalue(qui).get("/reservations")
 
     assert response.status_code == attendu
+    if nombre is not None:
+        assert len(response.json()) == nombre
 
 
-@pytest.mark.parametrize(("qui", "attendu"), [("client", 401), ("client_alice", 200), ("client_bob", 200)])
-def test_lire_une_reservation_demande_d_etre_connecte(
+@pytest.mark.parametrize(
+    ("qui", "attendu"),
+    [("client", 401), ("client_alice", 200), ("client_bob", 200), ("client_carol", 403)],
+)
+def test_lire_une_reservation_demande_d_etre_concerne(
     request: pytest.FixtureRequest, qui: str, attendu: int, reservation_active: Reservation
 ) -> None:
     response = request.getfixturevalue(qui).get(f"/reservations/{reservation_active.id}")

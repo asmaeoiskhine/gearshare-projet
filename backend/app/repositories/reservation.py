@@ -1,8 +1,9 @@
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.models.item import Item
 from app.models.reservation import Reservation
 
 
@@ -22,16 +23,70 @@ class ReservationRepository:
             .with_for_update()
         )
 
-    def list_all(self, *, item_id: int | None = None, skip: int = 0, limit: int = 20) -> list[Reservation]:
+    def list_concernant(
+        self, user_id: int, *, item_id: int | None = None, skip: int = 0, limit: int = 20
+    ) -> list[Reservation]:
+        """Les réservations dont cet utilisateur est l'emprunteur ou le propriétaire de l'objet.
+
+        C'est la règle `est_concerne` (services/regles_reservation.py), écrite en SQL pour
+        que la pagination ne compte que ces réservations."""
         # selectinload : l'avis de chaque réservation est chargé en une requête (pas de N+1)
-        stmt = select(Reservation).options(selectinload(Reservation.avis))
+        stmt = (
+            select(Reservation)
+            .join(Item, Item.id == Reservation.item_id)
+            .options(selectinload(Reservation.avis))
+            .where(or_(Reservation.borrower_id == user_id, Item.owner_id == user_id))
+        )
         if item_id is not None:
             stmt = stmt.where(Reservation.item_id == item_id)
         stmt = stmt.order_by(Reservation.date_debut, Reservation.id).offset(skip).limit(limit)
         return list(self.db.scalars(stmt))
 
+    def list_creneaux(self, item_id: int) -> list[Reservation]:
+        """Toutes les réservations d'un item, les plus récentes en premier, sans plafond :
+        un vieux prêt à clôturer doit rester visible."""
+        stmt = (
+            select(Reservation)
+            # l'item et l'avis servent aux règles (qui peut faire quoi)
+            .options(selectinload(Reservation.item), selectinload(Reservation.avis))
+            .where(Reservation.item_id == item_id)
+            .order_by(Reservation.date_debut.desc(), Reservation.id.desc())
+        )
+        return list(self.db.scalars(stmt))
+
+    def list_prets(self, owner_id: int) -> list[Reservation]:
+        """Toutes les réservations des objets de ce propriétaire, les plus récentes en premier."""
+        stmt = (
+            select(Reservation)
+            .join(Item, Item.id == Reservation.item_id)
+            .options(
+                selectinload(Reservation.item),
+                selectinload(Reservation.borrower),
+                selectinload(Reservation.avis),
+            )
+            .where(Item.owner_id == owner_id)
+            .order_by(Reservation.date_debut.desc(), Reservation.id.desc())
+        )
+        return list(self.db.scalars(stmt))
+
+    def list_emprunts(self, borrower_id: int) -> list[Reservation]:
+        """Toutes les réservations de cet emprunteur, les plus récentes en premier."""
+        stmt = (
+            select(Reservation)
+            .options(
+                selectinload(Reservation.item).selectinload(Item.owner),
+                selectinload(Reservation.avis),
+            )
+            .where(Reservation.borrower_id == borrower_id)
+            .order_by(Reservation.date_debut.desc(), Reservation.id.desc())
+        )
+        return list(self.db.scalars(stmt))
+
     def find_chevauchements(self, item_id: int, debut: date, fin: date) -> list[Reservation]:
-        """Réservations ACTIVES de l'item qui chevauchent [debut, fin).
+        """Réservations de l'item qui occupent un créneau et chevauchent [debut, fin).
+
+        Une demande occupe son créneau dès qu'elle est en attente, puis jusqu'à la clôture.
+        La base le garantit aussi (contrainte ex_reservations_item_creneau).
 
         Pas de conflit seulement si le créneau demandé finit avant (ou le jour où)
         l'existant commence, ou commence après (ou le jour où) l'existant finit.
