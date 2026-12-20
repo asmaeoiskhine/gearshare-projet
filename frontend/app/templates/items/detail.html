@@ -47,12 +47,21 @@
   <div>
     <p class="eyebrow">Annonce GearShare</p>
     <h1>{{ item.titre }}</h1>
-    <p class="detail-subtitle">{{ item.description or "Pas de description pour cet objet." }}</p>
+    {# Objet retiré : le prêteur a supprimé son compte, la page ne sert plus qu'à l'historique #}
+    {% if not item.retire %}
+      <p class="detail-subtitle">{{ item.description or "Pas de description pour cet objet." }}</p>
+    {% endif %}
     <div class="detail-meta">
-      <span class="badge {{ '' if item.disponible else 'badge-unavailable' }}">
-        {{ "Disponible à la demande" if item.disponible else "Indisponible" }}
-      </span>
-      {% if item.owner %}<span class="muted">Proposé par <strong><a href="/profils/{{ item.owner.id }}">{{ item.owner.display_name }}</a></strong></span>{% endif %}
+      {% if item.retire %}
+        <span class="badge badge-unavailable">Cet objet n'est plus proposé</span>
+      {% else %}
+        <span class="badge {{ '' if item.disponible else 'badge-unavailable' }}">
+          {{ "Disponible à la demande" if item.disponible else "Indisponible" }}
+        </span>
+      {% endif %}
+      {% if item.owner and item.retire %}
+        <span class="muted">Proposé par <strong>{{ item.owner.display_name }}</strong></span>
+      {% elif item.owner %}<span class="muted">Proposé par <strong><a href="/profils/{{ item.owner.id }}">{{ item.owner.display_name }}</a></strong></span>{% endif %}
       <span class="rating {% if not item.nombre_avis %}rating-empty{% endif %}">
         {% if item.nombre_avis %}
           ★ {{ "%.1f"|format(item.note_moyenne) }} / 5 · {{ item.nombre_avis }} avis
@@ -62,11 +71,26 @@
       </span>
     </div>
   </div>
+  {% if not item.retire %}
   <div class="detail-price">
     <strong>{{ item.tarif_jour }} €</strong>
     <span>par jour</span>
   </div>
+  {% endif %}
 </section>
+
+{% macro alerte_reservation() %}
+  <div class="alerte alerte-erreur" role="alert">
+    <ul>
+      {% for message in erreurs %}
+        <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endmacro %}
+
+{# Pas de panneau de réservation pour un objet retiré, mais un refus reste affiché #}
+{% if item.retire and erreurs %}{{ alerte_reservation() }}{% endif %}
 
 <div class="detail-layout">
   <div class="detail-main">
@@ -197,21 +221,13 @@
   {# Pas de panneau pour le propriétaire d'un objet disponible. Les erreurs restent affichées
      même sans le formulaire : si l'objet devient indisponible pendant la saisie,
      l'utilisateur doit voir pourquoi sa demande est refusée. #}
-  {% if creneaux is none or peut_reserver or erreurs or not item.disponible %}
+  {% if not item.retire and (creneaux is none or peut_reserver or erreurs or not item.disponible) %}
   <aside class="booking-panel">
     <p class="eyebrow">Prêt à partager</p>
     <h2>{{ "Demander cet objet" if item.disponible else "Objet indisponible" }}</h2>
     <div class="booking-price">{{ item.tarif_jour }} € <small>/ jour</small></div>
 
-    {% if erreurs %}
-      <div class="alerte alerte-erreur" role="alert">
-        <ul>
-          {% for message in erreurs %}
-            <li>{{ message }}</li>
-          {% endfor %}
-        </ul>
-      </div>
-    {% endif %}
+    {% if erreurs %}{{ alerte_reservation() }}{% endif %}
     {% if not item.disponible %}
       <p class="alerte alerte-info" role="status">Cet objet n’est pas disponible pour le moment.</p>
     {% elif creneaux is none %}

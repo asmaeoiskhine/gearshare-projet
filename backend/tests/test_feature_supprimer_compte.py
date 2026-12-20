@@ -815,18 +815,17 @@ def test_ac_02_9_suppression_possible_une_fois_tout_regle(
 
 @avec_comptes
 def test_ac_02_10_le_pret_d_un_autre_ne_bloque_pas_et_n_est_jamais_montre(
-    client_alice: TestClient, client_carol: TestClient, db: Session, item_velo: Item,
-    alice: User, bob: User,
+    client_alice: TestClient, db: Session, item_velo: Item, bob: User, carol: User
 ) -> None:
-    tente = nouvel_item(db, bob, "Tente")
-    reserver(db, tente, alice, JOUR)  # ne concerne pas Carol
-    assert supprimer(client_carol).status_code == 204
+    a_moi = reserver(db, item_velo, carol, JOUR)
+    reserver(db, nouvel_item(db, carol, "Tente"), bob, JOUR)  # entre Carol et Bob
 
-    chez_moi = reserver(db, item_velo, bob, JOUR)
-    reserver(db, nouvel_item(db, bob, "Perceuse"), db.query(User).filter_by(
-        display_name="Utilisateur supprimé").one(), JOUR)  # ne concerne pas Alice
-    titres = [r["item"]["titre"] for r in supprimer(client_alice).json()["reservations"]]
-    assert sorted(titres) == ["Tente", chez_moi.item.titre]
+    # Alice a un prêt en cours : elle ne voit que celui-là.
+    assert bloquantes(supprimer(client_alice)) == [(a_moi.id, "en_cours", "preteur")]
+
+    # Une fois le sien clôturé, celui des deux autres ne la bloque pas.
+    changer_statut(client_alice, a_moi, "terminee")
+    assert supprimer(client_alice).status_code == 204
 
 
 # --- US-03 — Ne plus voir les annonces d'un prêteur parti (après une vraie suppression) -------
