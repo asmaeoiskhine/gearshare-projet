@@ -421,7 +421,9 @@ button.button-danger:hover {
   color: #67736d;
 }
 
-.badge-en_attente {
+.badge-en_attente,
+.badge-a_payer,
+.badge-a_cloturer {
   background: #fff4dc;
   color: #805711;
 }
@@ -587,6 +589,60 @@ button.button-danger:hover {
   min-height: 2.35rem;
   padding: 0.5rem 0.78rem;
   font-size: 0.82rem;
+}
+
+/* Aucun bouton permis : pas d'espace vide sous les dates. */
+.reservation-actions:not(:has(form)) {
+  display: none;
+}
+
+.avis-list {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.avis-list p {
+  margin: 0.2rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* Mes prêts et Mes emprunts */
+.table-scroll {
+  margin-bottom: 1.6rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+td p {
+  margin: 0.2rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .review-form,

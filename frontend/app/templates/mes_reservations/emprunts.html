@@ -6,6 +6,7 @@
 <h1>Mes emprunts</h1>
 
 {% if emprunts %}
+  <div class="table-scroll">
   <table>
     <thead>
       <tr><th>Objet</th><th>Propriétaire</th><th>Du</th><th>Au</th><th>Statut</th><th>Mon avis</th></tr>
@@ -17,7 +18,7 @@
           <td>{{ emprunt.proprietaire }}</td>
           <td>{{ emprunt.date_debut }}</td>
           <td>{{ emprunt.date_fin }}</td>
-          <td>{{ LIBELLES_STATUT[emprunt.statut] }}</td>
+          <td><span class="badge badge-{{ emprunt.statut }}">{{ LIBELLES_STATUT[emprunt.statut] }}</span></td>
           <td>
             {% if emprunt.avis %}
               <strong>{{ emprunt.avis.note }} / 5</strong>
@@ -28,6 +29,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 {% else %}
   <p>Vous n'avez encore aucun emprunt.</p>
 {% endif %}

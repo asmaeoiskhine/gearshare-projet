@@ -7,6 +7,7 @@
 
 {% for groupe in groupes %}
   <h2><a href="/items/{{ groupe.item.id }}">{{ groupe.item.titre }}</a></h2>
+  <div class="table-scroll">
   <table>
     <thead>
       <tr><th>Emprunteur</th><th>Du</th><th>Au</th><th>Statut</th><th>Avis</th></tr>
@@ -17,7 +18,7 @@
           <td>{{ pret.emprunteur }}</td>
           <td>{{ pret.date_debut }}</td>
           <td>{{ pret.date_fin }}</td>
-          <td>{{ LIBELLES_STATUT[pret.statut] }}</td>
+          <td><span class="badge badge-{{ pret.statut }}">{{ LIBELLES_STATUT[pret.statut] }}</span></td>
           <td>
             {% if pret.avis %}
               <strong>{{ pret.avis.note }} / 5</strong>
@@ -28,6 +29,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 {% else %}
   <p>Vous n'avez encore aucun prêt.</p>
 {% endfor %}
