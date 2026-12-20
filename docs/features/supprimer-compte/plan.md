@@ -562,6 +562,18 @@ Avec trois comptes de test : Alice (prêteuse), Bob (emprunteur) et Carol.
     docker compose exec db psql -U gearshare -d gearshare -c "SELECT date_trunc('month', date_debut) AS mois, round(100.0 * count(*) FILTER (WHERE statut = 'en_attente') / count(*), 1) AS pct_sans_reponse FROM reservations WHERE date_debut < current_date GROUP BY 1 ORDER BY 1"
     ```
 
+### Résultat
+
+Recette faite dans le navigateur par Asmae le 2026-12-20 : **tout est OK**.
+
+- Page « Mon compte » : section de suppression et apparence.
+- Compte bloqué : la liste des réservations et la consigne s'affichent.
+- Mauvais mot de passe : seule cette erreur s'affiche.
+- Prêt commencé : le bouton « Annuler » est absent pour l'emprunteur.
+- Vraie suppression d'un compte d'essai : message de confirmation, connexion refusée, objet retiré, email réutilisable.
+
+**Pas testé** : le vrai paiement Stripe. La binôme le testera pendant la relecture de la pull request.
+
 ## 7. Corrections après relecture
 
 L'agent relecteur a comparé toute la branche à `main` le 2026-12-20 : aucun défaut bloquant, trois importants, cinq mineurs, et deux défauts déjà présents sur `main`. Asmae a validé les corrections, y compris celles hors plan (`payments.py` et `db/session.py`). La binôme est prévenue pour `payments.py`.
