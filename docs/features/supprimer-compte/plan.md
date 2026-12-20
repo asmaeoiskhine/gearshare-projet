@@ -105,6 +105,7 @@ Le marqueur est `users.deleted_at` (`DateTime(timezone=True)`, `NULL` = compte a
 | Supprimer son compte | son compte `FOR UPDATE`, ses objets `FOR UPDATE`, ses réservations ouvertes `FOR UPDATE` |
 | Envoyer une demande | son compte `FOR SHARE`, l'objet `FOR SHARE` |
 | Créer ou modifier un objet | son compte `FOR SHARE` |
+| Laisser un avis | son compte `FOR SHARE` |
 | Supprimer un objet | son compte `FOR SHARE`, l'objet `FOR UPDATE`, ses réservations ouvertes `FOR UPDATE` |
 | Accepter, refuser, annuler, clôturer | la réservation `FOR UPDATE` |
 | Payer, webhook Stripe (inchangé) | la réservation `FOR UPDATE`, puis le paiement |
@@ -560,3 +561,45 @@ Avec trois comptes de test : Alice (prêteuse), Bob (emprunteur) et Carol.
     docker compose exec db psql -U gearshare -d gearshare -c "SELECT date_trunc('month', deleted_at AT TIME ZONE 'Europe/Paris') AS mois, count(*) AS comptes_supprimes FROM users WHERE deleted_at IS NOT NULL GROUP BY 1 ORDER BY 1"
     docker compose exec db psql -U gearshare -d gearshare -c "SELECT date_trunc('month', date_debut) AS mois, round(100.0 * count(*) FILTER (WHERE statut = 'en_attente') / count(*), 1) AS pct_sans_reponse FROM reservations WHERE date_debut < current_date GROUP BY 1 ORDER BY 1"
     ```
+
+## 7. Corrections après relecture
+
+L'agent relecteur a comparé toute la branche à `main` le 2026-12-20 : aucun défaut bloquant, trois importants, cinq mineurs, et deux défauts déjà présents sur `main`. Asmae a validé les corrections, y compris celles hors plan (`payments.py` et `db/session.py`). La binôme est prévenue pour `payments.py`.
+
+### 7.1. Corrigé
+
+| Défaut | Correction |
+|---|---|
+| **Important 1.** Le webhook Stripe attendait un verrou dans la boucle d'événements. Si une autre requête tenait ce verrou, tout le backend se figeait. La cause était déjà sur `main`, mais l'étape 4 multipliait les occasions. | Le traitement se fait dans un thread (`run_in_threadpool`). Test : `test_le_webhook_ne_bloque_pas_la_boucle_d_evenements`. |
+| **Important 2.** Un avis envoyé pendant la suppression du compte était enregistré après l'effacement des données. Le tableau de la section 2.6 oubliait cette route. | `CurrentUserEcriture` sur `POST /reservations/{id}/avis`, et une ligne dans le tableau. |
+| **Important 3.** Cinq protections des étapes 4 et 5 pouvaient être retirées sans qu'un test échoue. | Tests renforcés, voir 7.2. |
+| **Mineur.** Une erreur SQL pouvait écrire un email ou un nom dans les journaux. Déjà le cas sur `main`. | `hide_parameters=True` sur le moteur. `SQL_ECHO=true` n'affiche donc plus les valeurs non plus. Reste le détail que PostgreSQL ajoute lui-même à certaines erreurs, par exemple l'email en double de l'inscription simultanée (question ouverte de la fiche « Mon compte »). |
+| **Mineur.** `AGENTS.md` ne donnait pas toutes les exceptions à la règle des verrous. | Exceptions précisées. |
+| **Mineur.** La documentation de « Mes réservations » décrivait l'ancienne règle d'annulation, recette R3 comprise. | `integration.md` et `plan.md` mis à jour, avec un renvoi à l'US-06. |
+
+### 7.2. Preuve des tests de concurrence
+
+Chaque protection a été retirée seule, dans une copie du code, puis `tests/test_suppression_concurrence.py` a été relancé. Sans modification, les 22 tests passent.
+
+| Protection retirée | Tests qui échouent |
+|---|---|
+| `CurrentUserEcriture` sur `POST`, `PUT`, `PATCH`, `DELETE /items`, `POST /reservations` et `POST .../avis` (six essais) | `test_chaque_route_d_ecriture_refuse_un_compte_supprime_pendant_la_requete`, le cas de la route modifiée |
+| Verrou de l'objet avant sa suppression | `test_aucune_demande_n_arrive_pendant_la_suppression_d_un_objet` |
+| Relecture dans `ReservationRepository.get_for_update` | `test_accepter_relit_la_demande_apres_un_refus_concurrent`, `test_accepter_apres_la_suppression_est_refuse` |
+| Relecture dans `ItemRepository.get_for_share` | `test_reserver_relit_l_objet_et_son_proprietaire` |
+| Verrou partagé de l'objet à la réservation | le test précédent et `test_reserver_un_objet_efface_entre_temps_leve_introuvable` |
+| Relecture du compte dans `CompteService` | `test_changer_son_nom_ou_son_etablissement_apres_suppression_est_refuse`, `test_deux_suppressions_simultanees_du_meme_compte` |
+
+### 7.3. Laissé, et pourquoi
+
+| Point | Raison |
+|---|---|
+| **Mineur.** Certains messages de saisie invalide sont peu lisibles (« confirmation : Cochez la case… », message anglais pour un mot de passe vide). | Visibles seulement si on contourne les contrôles du navigateur, et communs à tous les formulaires. À traiter pour tout le site. |
+| **Mineur.** Des fichiers de test ont été modifiés sans être listés dans le plan (`conftest.py` à l'étape 6, nettoyages aux étapes 7 et 9). | Sans conséquence sur l'application. L'historique des commits n'est pas réécrit. |
+
+### 7.4. Déjà présent sur `main`, à traiter à part
+
+| Défaut | Pourquoi pas ici |
+|---|---|
+| Deux erreurs 500 sont possibles si un objet est supprimé pendant qu'on le modifie (`StaleDataError`) ou qu'on laisse un avis (`fk_avis_reservation`). Attendu : 404. | Ce défaut existait avant la feature et concerne les objets et les avis, pas la suppression du compte. |
+| Le webhook lit le paiement avant de verrouiller la réservation. Une confirmation Stripe reçue deux fois au même moment peut être refusée (400) au lieu d'être ignorée. | Ce défaut touche à la logique du paiement : à voir avec la binôme. |
