@@ -200,7 +200,7 @@
   {% if creneaux is none or peut_reserver or erreurs or not item.disponible %}
   <aside class="booking-panel">
     <p class="eyebrow">Prêt à partager</p>
-    <h2>Demander cet objet</h2>
+    <h2>{{ "Demander cet objet" if item.disponible else "Objet indisponible" }}</h2>
     <div class="booking-price">{{ item.tarif_jour }} € <small>/ jour</small></div>
 
     {% if erreurs %}

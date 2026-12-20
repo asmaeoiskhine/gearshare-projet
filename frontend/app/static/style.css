@@ -526,6 +526,11 @@ button.button-danger:hover {
   gap: 1.25rem;
 }
 
+/* Le propriétaire n'a pas de panneau de réservation : pas de colonne vide. */
+.detail-layout:not(:has(.booking-panel)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .panel,
 .booking-panel {
   padding: 1.4rem;

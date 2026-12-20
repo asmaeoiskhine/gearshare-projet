@@ -240,6 +240,7 @@ def test_ac_05_11_objet_indisponible_sans_formulaire(
     html = page_avec(connecte, faux_backend)
 
     assert "Cet objet n’est pas disponible pour le moment." in texte(html)
+    assert PANNEAU_RESERVATION not in html
     assert FORMULAIRE_RESERVATION not in html
 
 
