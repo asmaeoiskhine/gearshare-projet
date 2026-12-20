@@ -86,7 +86,10 @@ def update_reservation(
     reservation_id: ReservationId,
     payload: ReservationStatutUpdate,
     current_user: CurrentUser,
+    aujourdhui: Aujourdhui,
     service: ReservationServiceDep,
 ) -> Reservation:
     # Le schéma borne les statuts ; le service contrôle les transitions et les droits.
-    return service.changer_statut(reservation_id, payload.statut, current_user_id=current_user.id)
+    return service.changer_statut(
+        reservation_id, payload.statut, current_user_id=current_user.id, aujourdhui=aujourdhui
+    )

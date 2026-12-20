@@ -58,7 +58,7 @@ def verifier_paiement(reservation: Reservation, user_id: int) -> None:
         raise ConflitMetier("Seule une réservation acceptée en attente de paiement peut être payée")
 
 
-def verifier_annulation(reservation: Reservation, user_id: int) -> None:
+def verifier_annulation(reservation: Reservation, user_id: int, aujourdhui: date) -> None:
     if reservation.statut == "en_attente":
         # Le propriétaire ne retire pas une demande : il la refuse.
         if user_id != reservation.borrower_id:
@@ -69,6 +69,13 @@ def verifier_annulation(reservation: Reservation, user_id: int) -> None:
         raise ConflitMetier(
             f"Seule une demande en attente ou une réservation active peut être annulée "
             f"(statut actuel : {reservation.statut})"
+        )
+    # Sinon, l'emprunteur pourrait garder l'objet, annuler, puis supprimer son compte.
+    commence = reservation.statut == "active" and aujourdhui >= reservation.date_debut
+    if commence and user_id != reservation.item.owner_id:
+        raise ConflitMetier(
+            "Ce prêt a commencé : seul le propriétaire du matériel peut maintenant "
+            "l'annuler ou le clôturer"
         )
 
 

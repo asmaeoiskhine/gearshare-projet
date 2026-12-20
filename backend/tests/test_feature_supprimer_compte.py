@@ -286,3 +286,110 @@ def test_ac_05_4_le_refus_a_un_tiers_ne_revele_pas_la_reservation(
 
 def test_ac_05_5_supprimer_un_objet_inexistant(client_alice: TestClient) -> None:
     assert client_alice.delete("/items/999999").status_code == 404
+
+
+# --- US-06 — Ne pas laisser un emprunteur annuler un prêt commencé ----------------------------
+
+COMMENCE = pytest.mark.parametrize(
+    "debut",
+    [JOUR, JOUR - timedelta(days=2), JOUR - timedelta(days=30)],
+    ids=["commence-aujourd-hui", "en-cours", "a-cloturer"],
+)
+
+
+def changer_statut(client: TestClient, reservation: Reservation, statut: str) -> Any:
+    return client.patch(f"/reservations/{reservation.id}", json={"statut": statut})
+
+
+@COMMENCE
+def test_ac_06_1_l_emprunteur_ne_peut_pas_annuler_un_pret_commence(
+    client_bob: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User, debut: date
+) -> None:
+    pret = reserver(db, item_velo, bob, debut)
+
+    response = changer_statut(client_bob, pret, "annulee")
+
+    assert response.status_code == 409
+    assert response.json()["detail"].startswith("Ce prêt a commencé")
+    db.refresh(pret)
+    assert pret.statut == "active"
+
+
+@COMMENCE
+def test_ac_06_2_annuler_n_est_plus_propose_a_l_emprunteur(
+    client_bob: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User, debut: date
+) -> None:
+    reserver(db, item_velo, bob, debut)
+
+    (creneau,) = client_bob.get(f"/items/{item_velo.id}/creneaux").json()
+
+    assert creneau["peut_annuler"] is False
+
+
+def test_ac_06_3_l_emprunteur_annule_avant_le_debut(
+    client_bob: TestClient, client_carol: TestClient, aujourdhui: date, db: Session,
+    item_velo: Item, bob: User,
+) -> None:
+    pret = reserver(db, item_velo, bob, JOUR + timedelta(days=1))
+    creneau = {
+        "item_id": item_velo.id,
+        "date_debut": str(pret.date_debut), "date_fin": str(pret.date_fin),
+    }
+
+    assert changer_statut(client_bob, pret, "annulee").json()["statut"] == "annulee"
+    assert client_carol.post("/reservations", json=creneau).status_code == 201
+
+
+@COMMENCE
+@pytest.mark.parametrize("statut", ["annulee", "terminee"])
+def test_ac_06_4_le_preteur_annule_ou_cloture_un_pret_commence(
+    client_alice: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User,
+    debut: date, statut: str,
+) -> None:
+    pret = reserver(db, item_velo, bob, debut)
+
+    (creneau,) = client_alice.get(f"/items/{item_velo.id}/creneaux").json()
+    response = changer_statut(client_alice, pret, statut)
+
+    assert creneau["peut_annuler"] and creneau["peut_cloturer"]
+    assert response.status_code == 200
+    assert response.json()["statut"] == statut
+
+
+def test_ac_06_5_un_anonyme_ne_peut_pas_annuler(
+    client: TestClient, aujourdhui: date, db: Session, reservation_active: Reservation
+) -> None:
+    response = changer_statut(client, reservation_active, "annulee")
+
+    assert response.status_code == 401
+    db.refresh(reservation_active)
+    assert reservation_active.statut == "active"
+
+
+def test_ac_06_6_le_refus_a_un_tiers_ne_revele_pas_l_etat(
+    client_carol: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User
+) -> None:
+    commence = reserver(db, item_velo, bob, JOUR)
+    a_venir = reserver(db, item_velo, bob, JOUR + timedelta(days=20))
+
+    reponses = [changer_statut(client_carol, pret, "annulee") for pret in (commence, a_venir)]
+
+    assert [r.status_code for r in reponses] == [403, 403]
+    assert reponses[0].json() == reponses[1].json()
+
+
+def test_ac_06_7_annuler_une_reservation_inexistante(client_bob: TestClient) -> None:
+    response = client_bob.patch("/reservations/999999", json={"statut": "annulee"})
+
+    assert response.status_code == 404
+
+
+def test_ac_06_8_une_demande_en_attente_se_retire_meme_apres_sa_date_de_debut(
+    client_bob: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User
+) -> None:
+    demande = reserver(db, item_velo, bob, JOUR - timedelta(days=10), statut="en_attente")
+
+    response = changer_statut(client_bob, demande, "annulee")
+
+    assert response.status_code == 200
+    assert response.json()["statut"] == "annulee"

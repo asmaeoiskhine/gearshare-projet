@@ -16,6 +16,7 @@
 | GET /reservations/emprunts          | connecté ; seulement ses emprunts               |
 | PATCH /reservations/{id} (annuler)  | l'emprunteur ou le propriétaire (sinon 403)     |
 |   ... une demande en attente        | l'emprunteur seulement (sinon 403)              |
+|   ... un prêt commencé              | le propriétaire seulement (409 pour l'emprunteur) |
 | PATCH /reservations/{id} (accepter, refuser, clôturer) | le propriétaire (sinon 403)  |
 | POST /reservations/{id}/paiement    | l'emprunteur (sinon 403)                        |
 | GET /auth/me                        | connecté                                        |
@@ -26,6 +27,8 @@ test_integration_demandes.py.
 
 Le vélo (`item_velo`) appartient à Alice ; Bob l'a réservé (`reservation_active`).
 """
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -203,7 +206,8 @@ def test_lire_une_reservation_demande_d_etre_concerne(
     ids=["anonyme", "autre-utilisateur", "emprunteur", "proprietaire-du-materiel"],
 )
 def test_annuler_une_reservation(
-    request: pytest.FixtureRequest, qui: str, attendu: int, reservation_active: Reservation, db: Session
+    request: pytest.FixtureRequest, qui: str, attendu: int, avant_le_pret: date,
+    reservation_active: Reservation, db: Session,
 ) -> None:
     response = request.getfixturevalue(qui).patch(f"/reservations/{reservation_active.id}", json=ANNULATION)
 
@@ -248,4 +252,6 @@ def test_annuler_la_reservation_d_un_autre_leve_acces_refuse(
     service = ReservationService(ReservationRepository(db), ItemRepository(db))
 
     with pytest.raises(AccesRefuse):
-        service.annuler(reservation_active.id, current_user_id=carol.id)
+        service.annuler(
+            reservation_active.id, current_user_id=carol.id, aujourdhui=date(2026, 8, 31)
+        )

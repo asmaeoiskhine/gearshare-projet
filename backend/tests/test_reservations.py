@@ -9,6 +9,8 @@ Changements de contrat depuis la séance 2 :
 """
 from typing import Any
 
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -142,7 +144,7 @@ def test_lister_avec_parametres_hors_bornes_renvoie_422(
 
 
 def test_annuler_une_reservation_renvoie_200_et_statut_annulee(
-    client_bob: TestClient, reservation_active: Reservation
+    client_bob: TestClient, avant_le_pret: date, reservation_active: Reservation
 ) -> None:
     response = client_bob.patch(f"/reservations/{reservation_active.id}", json=ANNULATION)
 
@@ -151,7 +153,7 @@ def test_annuler_une_reservation_renvoie_200_et_statut_annulee(
 
 
 def test_annuler_une_reservation_deja_annulee_renvoie_409(
-    client_bob: TestClient, reservation_active: Reservation
+    client_bob: TestClient, avant_le_pret: date, reservation_active: Reservation
 ) -> None:
     # Given : la réservation a déjà été annulée une fois.
     client_bob.patch(f"/reservations/{reservation_active.id}", json=ANNULATION)

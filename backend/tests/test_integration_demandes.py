@@ -2,6 +2,8 @@
 
 Le vélo (`item_velo`) appartient à Alice ; Bob fait la demande ; Carol n'est pas concernée.
 """
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -107,7 +109,7 @@ def code_du_refus(statut: str, qui: str, action: str) -> int:
 )
 def test_l_action_annoncee_est_celle_que_l_api_accepte(
     request: pytest.FixtureRequest, db: Session, monkeypatch: pytest.MonkeyPatch,
-    reservation_en_attente: Reservation, statut: str, qui: str, action: str,
+    avant_le_pret: date, reservation_en_attente: Reservation, statut: str, qui: str, action: str,
 ) -> None:
     _configure_stripe(monkeypatch)  # faux client Stripe, aucun appel réel
     reservation_en_attente.statut = statut

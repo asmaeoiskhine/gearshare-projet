@@ -20,6 +20,13 @@ def service(db: Session) -> ReservationService:
     return ReservationService(ReservationRepository(db), ItemRepository(db))
 
 
+def annuler(service: ReservationService, reservation: Reservation) -> Reservation:
+    """L'emprunteur annule la veille du prêt."""
+    return service.annuler(
+        reservation.id, current_user_id=reservation.borrower_id, aujourdhui=date(2026, 8, 31)
+    )
+
+
 @pytest.mark.parametrize(
     ("debut_demande", "fin_demandee", "chevauche"),
     [
@@ -57,7 +64,7 @@ def test_detection_chevauchement(
 def test_une_reservation_annulee_ne_bloque_plus_le_creneau(
     service: ReservationService, reservation_active: Reservation, carol: User
 ) -> None:
-    service.annuler(reservation_active.id, current_user_id=reservation_active.borrower_id)
+    annuler(service, reservation_active)
 
     nouvelle = service.creer(
         item_id=reservation_active.item_id, borrower_id=carol.id,
@@ -87,7 +94,7 @@ def test_reserver_un_item_inconnu_leve_introuvable(service: ReservationService, 
 def test_annuler_deux_fois_leve_un_conflit(
     service: ReservationService, reservation_active: Reservation
 ) -> None:
-    service.annuler(reservation_active.id, current_user_id=reservation_active.borrower_id)
+    annuler(service, reservation_active)
 
     with pytest.raises(ConflitMetier):
-        service.annuler(reservation_active.id, current_user_id=reservation_active.borrower_id)
+        annuler(service, reservation_active)

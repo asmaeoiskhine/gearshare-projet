@@ -116,7 +116,7 @@ class ReservationService:
                 peut_accepter=est_permis(verifier_acceptation, r, current_user_id),
                 peut_refuser=est_permis(verifier_refus, r, current_user_id),
                 peut_payer=est_permis(verifier_paiement, r, current_user_id),
-                peut_annuler=est_permis(verifier_annulation, r, current_user_id),
+                peut_annuler=est_permis(verifier_annulation, r, current_user_id, aujourdhui),
                 peut_cloturer=est_permis(verifier_cloture, r, current_user_id),
                 peut_laisser_avis=est_permis(verifier_avis, r, current_user_id, r.avis),
             )
@@ -184,9 +184,11 @@ class ReservationService:
                 raise ConflitMetier("Ce créneau est déjà réservé") from exc
             raise
 
-    def annuler(self, reservation_id: int, *, current_user_id: int) -> Reservation:
+    def annuler(
+        self, reservation_id: int, *, current_user_id: int, aujourdhui: date
+    ) -> Reservation:
         reservation = self._get_pour_modifier(reservation_id)
-        verifier_annulation(reservation, current_user_id)
+        verifier_annulation(reservation, current_user_id, aujourdhui)
         reservation.statut = "annulee"
         return self.reservations.save(reservation)
 
@@ -210,13 +212,17 @@ class ReservationService:
         reservation.statut = "terminee"
         return self.reservations.save(reservation)
 
-    def changer_statut(self, reservation_id: int, statut: str, *, current_user_id: int) -> Reservation:
+    def changer_statut(
+        self, reservation_id: int, statut: str, *, current_user_id: int, aujourdhui: date
+    ) -> Reservation:
         if statut == "active":
             return self.accepter(reservation_id, current_user_id=current_user_id)
         if statut == "refusee":
             return self.refuser(reservation_id, current_user_id=current_user_id)
         if statut == "annulee":
-            return self.annuler(reservation_id, current_user_id=current_user_id)
+            return self.annuler(
+                reservation_id, current_user_id=current_user_id, aujourdhui=aujourdhui
+            )
         if statut == "terminee":
             return self.terminer(reservation_id, current_user_id=current_user_id)
         raise ConflitMetier(f"Transition de statut inconnue : {statut}")

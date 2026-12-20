@@ -250,7 +250,9 @@ AC-05.1  Given une réservation confirmée, sur un objet qui m'appartient
 
 AC-05.2  Given une réservation confirmée, dont je suis l'emprunteur
          When  je consulte la page de l'objet
-         Then  je vois « Annuler », mais pas « Clôturer le prêt »
+         Then  je vois « Annuler » jusqu'à la veille de la date de début, plus rien ensuite,
+               et jamais « Clôturer le prêt »
+               (règle changée par l'US-06 de la fiche « Supprimer mon compte »)
 
 AC-05.3  Given une demande ou une réservation qui ne me concerne pas, quel que soit son statut
          When  je consulte la page de l'objet

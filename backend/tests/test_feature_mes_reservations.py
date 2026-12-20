@@ -535,10 +535,18 @@ def test_ac_05_1_le_proprietaire_peut_annuler_et_cloturer(
     assert actions(client_alice, item_velo.id) == permis(annuler=True, cloturer=True)
 
 
-def test_ac_05_2_l_emprunteur_peut_seulement_annuler(
-    client_bob: TestClient, reservation_active: Reservation
+@pytest.mark.parametrize(
+    ("debut", "annuler"),
+    [(JOUR + timedelta(days=1), True), (JOUR, False), (JOUR - timedelta(days=30), False)],
+    ids=["a-venir", "en-cours", "a-cloturer"],
+)
+def test_ac_05_2_l_emprunteur_peut_seulement_annuler_avant_le_debut(
+    client_bob: TestClient, aujourdhui: date, db: Session, item_velo: Item, bob: User,
+    debut: date, annuler: bool,
 ) -> None:
-    assert actions(client_bob, reservation_active.item_id) == permis(annuler=True)
+    reserver(db, item_velo, bob, debut)
+
+    assert actions(client_bob, item_velo.id) == permis(annuler=annuler)
 
 
 @pytest.mark.parametrize("statut", ["active", "terminee", "annulee"])
