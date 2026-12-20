@@ -40,8 +40,8 @@ class Reservation(Base):
         nullable=False,
         index=True,
     )
-    # Pas de ON DELETE : décision A de la séance 3, on refuse de supprimer
-    # un compte qui a des réservations (on garde l'historique).
+    # Pas de ON DELETE : décision A de la séance 3, on garde l'historique. Supprimer son
+    # compte anonymise la ligne de users, sans l'effacer.
     borrower_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("users.id", name="fk_reservations_borrower"),
