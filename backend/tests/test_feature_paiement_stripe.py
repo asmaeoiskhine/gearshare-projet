@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 
 import stripe
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import Payment, Reservation, StripeEvent
+from app.services.payment import PaymentService
 
 
 class FakeCheckoutSessions:
@@ -312,3 +314,26 @@ def test_session_expiree_permet_une_nouvelle_tentative(
     payments = list(db.scalars(select(Payment).order_by(Payment.attempt)))
     assert [payment.status for payment in payments] == ["expiree", "en_attente"]
     assert len(FakeStripeClient.sessions.created) == 2
+
+
+def test_le_webhook_ne_bloque_pas_la_boucle_d_evenements(client: TestClient, monkeypatch) -> None:
+    """Le traitement peut attendre un verrou : dans la boucle, il figerait tout le serveur."""
+    _configure_stripe(monkeypatch)
+    _signed_event(monkeypatch, {"id": "evt_boucle", "type": "checkout.session.completed"})
+    dans_la_boucle = []
+
+    def traiter(self: PaymentService, event: dict) -> None:
+        try:
+            asyncio.get_running_loop()
+            dans_la_boucle.append(True)
+        except RuntimeError:  # aucune boucle dans ce thread
+            dans_la_boucle.append(False)
+
+    monkeypatch.setattr(PaymentService, "traiter_webhook", traiter)
+
+    response = client.post(
+        "/paiements/stripe/webhook", content=b"{}", headers={"Stripe-Signature": "signature"}
+    )
+
+    assert response.status_code == 200
+    assert dans_la_boucle == [False]

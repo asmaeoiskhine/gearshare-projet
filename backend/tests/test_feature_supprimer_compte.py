@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
+from app.db.session import engine as engine_de_l_application
 from app.models import Avis, Item, Payment, Reservation, User
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
@@ -1001,3 +1002,8 @@ def test_les_journaux_ne_contiennent_aucune_donnee_personnelle(
     assert codes == [204, 403, 409]
     for donnee in ("Alice", "Bob", "Carol", "@esiee.fr", "secret-errone", MOT_DE_PASSE):
         assert donnee not in caplog.text
+
+
+def test_les_erreurs_sql_n_affichent_pas_les_valeurs() -> None:
+    # Sinon une erreur 500 écrirait dans les journaux l'email ou le nom envoyés à la base.
+    assert engine_de_l_application.hide_parameters is True
