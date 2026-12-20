@@ -51,3 +51,8 @@ class Item(Base):
     reservations: Mapped[list["Reservation"]] = relationship(
         back_populates="item", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    @property
+    def retire(self) -> bool:
+        """Le prêteur a supprimé son compte : l'objet n'est gardé que pour l'historique."""
+        return self.owner.supprime

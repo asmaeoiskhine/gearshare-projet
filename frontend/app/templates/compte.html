@@ -89,4 +89,34 @@
   <button type="submit">Changer le nom</button>
 </form>
 </section>
+
+<section class="account-card">
+<h2>Supprimer mon compte</h2>
+<p>Votre nom, votre email et votre établissement sont effacés, et vos annonces sont retirées. Les
+personnes avec qui vous avez échangé du matériel gardent leur historique et les avis, sans votre
+nom. Vos demandes en attente sont annulées, et celles que vous avez reçues sont refusées.</p>
+{{ alertes("suppression") }}
+{% if reservations %}
+  <ul>
+    {% for reservation in reservations %}
+      <li>
+        <a href="/items/{{ reservation.item.id }}">{{ reservation.item.titre }}</a>,
+        du {{ reservation.date_debut }} au {{ reservation.date_fin }} :
+        <span class="badge badge-{{ reservation.statut }}">{{ LIBELLES_STATUT[reservation.statut] }}</span>
+        <p>{{ CONSIGNES_SUPPRESSION[reservation.statut][reservation.role] }}</p>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+<form method="post" action="/compte/suppression">
+  <label for="suppression_mdp_actuel">Mot de passe actuel</label>
+  <input type="password" id="suppression_mdp_actuel" name="current_password"
+         autocomplete="current-password" maxlength="128" required>
+  <label class="checkbox-label">
+    <input type="checkbox" name="confirmation" value="true" required>
+    Je comprends que c'est définitif
+  </label>
+  <button type="submit" class="button-danger">Supprimer mon compte</button>
+</form>
+</section>
 {% endblock %}

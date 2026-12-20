@@ -8,6 +8,7 @@
 | GET /items/{id}/actions             | connecté                                        |
 | POST /items                         | connecté ; propriétaire = l'utilisateur du jeton |
 | PUT, PATCH, DELETE /items/{id}      | le propriétaire seulement (sinon 403)           |
+|   ... DELETE avec un prêt engagé     | personne (409 pour le propriétaire)             |
 | POST /reservations                  | connecté, sauf le propriétaire de l'objet (409) |
 | GET /reservations                   | connecté ; seulement celles qui le concernent   |
 | GET /reservations/{id}              | l'emprunteur ou le propriétaire (sinon 403)     |
@@ -15,9 +16,11 @@
 | GET /reservations/emprunts          | connecté ; seulement ses emprunts               |
 | PATCH /reservations/{id} (annuler)  | l'emprunteur ou le propriétaire (sinon 403)     |
 |   ... une demande en attente        | l'emprunteur seulement (sinon 403)              |
+|   ... un prêt commencé              | le propriétaire seulement (409 pour l'emprunteur) |
 | PATCH /reservations/{id} (accepter, refuser, clôturer) | le propriétaire (sinon 403)  |
 | POST /reservations/{id}/paiement    | l'emprunteur (sinon 403)                        |
 | GET /auth/me                        | connecté                                        |
+| DELETE /auth/me                     | connecté ; seulement son propre compte          |
 
 Les avis, les créneaux, les actions, les prêts et les emprunts sont testés dans
 test_feature_mes_reservations.py. Qui peut faire quoi selon le statut d'une réservation :
@@ -25,6 +28,8 @@ test_integration_demandes.py.
 
 Le vélo (`item_velo`) appartient à Alice ; Bob l'a réservé (`reservation_active`).
 """
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -202,7 +207,8 @@ def test_lire_une_reservation_demande_d_etre_concerne(
     ids=["anonyme", "autre-utilisateur", "emprunteur", "proprietaire-du-materiel"],
 )
 def test_annuler_une_reservation(
-    request: pytest.FixtureRequest, qui: str, attendu: int, reservation_active: Reservation, db: Session
+    request: pytest.FixtureRequest, qui: str, attendu: int, avant_le_pret: date,
+    reservation_active: Reservation, db: Session,
 ) -> None:
     response = request.getfixturevalue(qui).patch(f"/reservations/{reservation_active.id}", json=ANNULATION)
 
@@ -228,14 +234,14 @@ def test_me_donne_l_identite_du_jeton(request: pytest.FixtureRequest, qui: str, 
 
 
 def test_supprimer_l_item_d_un_autre_leve_acces_refuse(db: Session, item_velo: Item, bob: User) -> None:
-    service = ItemService(ItemRepository(db))
+    service = ItemService(ItemRepository(db), ReservationRepository(db))
 
     with pytest.raises(AccesRefuse):
         service.supprimer(item_velo.id, current_user_id=bob.id)
 
 
 def test_modifier_l_item_d_un_autre_leve_acces_refuse(db: Session, item_velo: Item, bob: User) -> None:
-    service = ItemService(ItemRepository(db))
+    service = ItemService(ItemRepository(db), ReservationRepository(db))
 
     with pytest.raises(AccesRefuse):
         service.modifier(item_velo.id, {"titre": "Pirate"}, current_user_id=bob.id)
@@ -247,4 +253,6 @@ def test_annuler_la_reservation_d_un_autre_leve_acces_refuse(
     service = ReservationService(ReservationRepository(db), ItemRepository(db))
 
     with pytest.raises(AccesRefuse):
-        service.annuler(reservation_active.id, current_user_id=carol.id)
+        service.annuler(
+            reservation_active.id, current_user_id=carol.id, aujourdhui=date(2026, 8, 31)
+        )

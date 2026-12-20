@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUserEcriture, DbSession
 from app.models.avis import Avis
 from app.repositories.avis import AvisRepository
 from app.repositories.item import ItemRepository
@@ -25,7 +25,7 @@ AvisServiceDep = Annotated[AvisService, Depends(get_avis_service)]
 def laisser_avis(
     reservation_id: Annotated[int, Path(ge=1)],
     payload: AvisCreate,
-    current_user: CurrentUser,
+    current_user: CurrentUserEcriture,
     service: AvisServiceDep,
 ) -> Avis:
     return service.laisser_avis(

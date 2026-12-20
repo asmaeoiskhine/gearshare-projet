@@ -31,7 +31,7 @@ class ProfilService:
 
     def consulter(self, user_id: int) -> ProfilPublic:
         user = self.users.get(user_id)
-        if user is None:
+        if user is None or user.supprime:  # même réponse : rien ne dit qu'il a existé
             raise RessourceIntrouvable(f"Utilisateur {user_id} introuvable")
         return ProfilPublic(
             id=user.id,

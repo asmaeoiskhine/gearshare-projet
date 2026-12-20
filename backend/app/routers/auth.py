@@ -3,12 +3,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import Aujourdhui, CurrentUser, DbSession
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.user import User
+from app.repositories.item import ItemRepository
+from app.repositories.reservation import ReservationRepository
 from app.repositories.user import UserRepository
+from app.schemas.reservation import SuppressionRefusee
 from app.schemas.user import (
+    AccountDelete,
     DisplayNameUpdate,
     EmailUpdate,
     EstablishmentUpdate,
@@ -19,6 +23,7 @@ from app.schemas.user import (
 )
 from app.services.auth import AuthService
 from app.services.compte import CompteService
+from app.services.suppression_compte import SuppressionCompteService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -35,6 +40,15 @@ def get_compte_service(db: DbSession) -> CompteService:
 
 
 CompteServiceDep = Annotated[CompteService, Depends(get_compte_service)]
+
+
+def get_suppression_service(db: DbSession, compte: CompteServiceDep) -> SuppressionCompteService:
+    return SuppressionCompteService(
+        compte, UserRepository(db), ItemRepository(db), ReservationRepository(db)
+    )
+
+
+SuppressionServiceDep = Annotated[SuppressionCompteService, Depends(get_suppression_service)]
 
 
 @router.post("/register", response_model=UserRead, status_code=201)
@@ -102,4 +116,16 @@ def change_establishment(
 ) -> User:
     return service.changer_etablissement(
         current_user, establishment=payload.establishment
+    )
+
+
+@router.delete("/me", status_code=204, responses={409: {"model": SuppressionRefusee}})
+def delete_account(
+    payload: AccountDelete,
+    current_user: CurrentUser,  # pas CurrentUserEcriture : le service prend le compte FOR UPDATE
+    aujourdhui: Aujourdhui,
+    service: SuppressionServiceDep,
+) -> None:
+    service.supprimer(
+        current_user, mot_de_passe=payload.current_password, aujourdhui=aujourdhui
     )

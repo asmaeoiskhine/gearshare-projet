@@ -1,5 +1,5 @@
 """Acceptance tests for booking requests and owner decisions."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -244,7 +244,7 @@ def test_ac_03_4_une_demande_refusee_ou_annulee_ne_peut_pas_etre_retiree_a_nouve
 
 
 def test_annuler_une_reservation_active_conserve_la_regle_existante(
-    client_bob: TestClient, reservation_active: Reservation
+    client_bob: TestClient, avant_le_pret: date, reservation_active: Reservation
 ) -> None:
     response = client_bob.patch(
         f"/reservations/{reservation_active.id}", json={"statut": "annulee"}

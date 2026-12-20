@@ -1,15 +1,18 @@
 from typing import Any
 
-from app.core.exceptions import AccesRefuse, RessourceIntrouvable
+from app.core.exceptions import AccesRefuse, ConflitMetier, RessourceIntrouvable
 from app.models.item import Item
 from app.repositories.item import ItemRepository
+from app.repositories.reservation import ReservationRepository
+from app.services.regles_reservation import STATUTS_ENGAGES
 
 
 class ItemService:
     """Règles métier des items. Ne connaît ni HTTP ni SQL."""
 
-    def __init__(self, items: ItemRepository) -> None:
+    def __init__(self, items: ItemRepository, reservations: ReservationRepository) -> None:
         self.items = items
+        self.reservations = reservations
 
     def get(self, item_id: int) -> Item:
         item = self.items.get(item_id)
@@ -39,4 +42,16 @@ class ItemService:
         return self.items.save(item)
 
     def supprimer(self, item_id: int, *, current_user_id: int) -> None:
-        self.items.delete(self._get_en_tant_que_proprietaire(item_id, current_user_id))
+        self._get_en_tant_que_proprietaire(item_id, current_user_id)
+        # L'objet d'abord, ses réservations ensuite : une demande ou une acceptation en cours
+        # se termine avant la vérification, et aucune autre ne commence.
+        item = self.items.get_for_update(item_id)
+        if item is None:
+            raise RessourceIntrouvable(f"Item {item_id} introuvable")
+        ouvertes = self.reservations.list_ouvertes_de_l_item_for_update(item_id)
+        if any(r.statut in STATUTS_ENGAGES for r in ouvertes):
+            raise ConflitMetier(
+                "Cet objet ne peut pas être supprimé : une réservation est acceptée, "
+                "en cours ou à clôturer."
+            )
+        self.items.delete(item)

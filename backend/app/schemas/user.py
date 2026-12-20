@@ -5,6 +5,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    StrictBool,
     StringConstraints,
     field_validator,
     model_validator,
@@ -74,6 +75,22 @@ class EstablishmentUpdate(BaseModel):
             return None
         if value is not None and "\x00" in value:
             raise ValueError("L'établissement contient un caractère interdit")
+        return value
+
+
+class AccountDelete(BaseModel):
+    """Pas d'identifiant d'utilisateur : on ne supprime que son propre compte (jeton)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    confirmation: StrictBool
+
+    @field_validator("confirmation")
+    @classmethod
+    def validate_confirmation(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Cochez la case « Je comprends que c'est définitif »")
         return value
 
 

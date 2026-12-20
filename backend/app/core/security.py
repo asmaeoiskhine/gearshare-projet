@@ -33,7 +33,9 @@ def hash_password(password: str, iterations: int = ITERATIONS) -> str:
     return f"{ALGORITHM}${iterations}${salt.hex()}${dk.hex()}"
 
 
-def verify_password(plain: str, stored: str) -> bool:
+def verify_password(plain: str, stored: str | None) -> bool:
+    if stored is None:
+        return False  # compte supprimé : plus de condensat
     try:
         algorithm, iterations_txt, salt_hex, hash_hex = stored.split("$")
         salt, expected = bytes.fromhex(salt_hex), bytes.fromhex(hash_hex)

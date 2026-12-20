@@ -63,7 +63,7 @@ Constatés en lançant les tests sur une copie fusionnée jetable, ou en lisant 
 |---|---|---|---|
 | `en_attente` | accepter, refuser | annuler | rien |
 | `a_payer` | rien | payer | rien |
-| `active` | annuler, clôturer | annuler | rien |
+| `active` | annuler, clôturer | annuler, jusqu'à la veille du début (US-06 de [supprimer-compte](../supprimer-compte/fiche.md)) | rien |
 | `terminee` | rien | laisser un avis, s'il n'y en a pas | rien |
 | `refusee`, `annulee` | rien | rien | rien |
 

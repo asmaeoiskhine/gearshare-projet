@@ -39,6 +39,11 @@ def test_un_condensat_malforme_est_refuse_sans_erreur() -> None:
         assert verify_password("nimportequoi", malforme) is False
 
 
+def test_un_condensat_vide_est_refuse_sans_erreur() -> None:
+    # c'est le cas d'un compte supprimé
+    assert verify_password("nimportequoi", None) is False
+
+
 def test_un_condensat_avec_un_autre_nombre_d_iterations_reste_verifiable() -> None:
     ancien = hash_password("motdepasse-alice", iterations=1_000)
 

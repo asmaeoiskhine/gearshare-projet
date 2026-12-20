@@ -2,6 +2,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.item import Item
+from app.models.reservation import Reservation
+from app.models.user import User
 
 
 class ItemRepository:
@@ -13,6 +15,42 @@ class ItemRepository:
     def get(self, item_id: int) -> Item | None:
         return self.db.get(Item, item_id)
 
+    def get_for_share(self, item_id: int) -> Item | None:
+        """Relit l'item et son propriétaire, et empêche l'item d'être supprimé ou retiré jusqu'à
+        la fin de la transaction. Le propriétaire n'est pas verrouillé."""
+        return self.db.scalar(
+            select(Item)
+            .where(Item.id == item_id)
+            .options(selectinload(Item.owner))
+            .with_for_update(read=True, of=Item)
+            .execution_options(populate_existing=True)
+        )
+
+    def get_for_update(self, item_id: int) -> Item | None:
+        """Verrouille et relit l'item : plus aucune demande ne peut arriver dessus."""
+        return self.db.scalar(
+            select(Item)
+            .where(Item.id == item_id)
+            .with_for_update(of=Item)
+            .execution_options(populate_existing=True)
+        )
+
+    def list_by_owner_for_update(self, owner_id: int) -> list[Item]:
+        """Verrouille et relit tous les items d'un propriétaire, dans l'ordre des id."""
+        stmt = (
+            select(Item)
+            .where(Item.owner_id == owner_id)
+            .order_by(Item.id)
+            .with_for_update(of=Item)
+            .execution_options(populate_existing=True)
+        )
+        return list(self.db.scalars(stmt))
+
+    def ids_avec_reservation(self, item_ids: list[int]) -> set[int]:
+        """Parmi ces items, ceux qui ont une réservation, quel que soit son statut."""
+        stmt = select(Reservation.item_id).where(Reservation.item_id.in_(item_ids)).distinct()
+        return set(self.db.scalars(stmt))
+
     def list_all(
         self,
         *,
@@ -23,7 +61,13 @@ class ItemRepository:
     ) -> list[Item]:
         # selectinload : les propriétaires sont chargés en UNE requête pour toute la page,
         # au lieu d'une requête par item au moment de la sérialisation (N+1).
-        stmt = select(Item).options(selectinload(Item.owner))
+        # Les objets d'un compte supprimé sont retirés : ils ne sont jamais listés.
+        stmt = (
+            select(Item)
+            .join(User, User.id == Item.owner_id)
+            .where(User.deleted_at.is_(None))
+            .options(selectinload(Item.owner))
+        )
         if q:
             # valeur paramétrée par SQLAlchemy : pas d'injection SQL possible
             stmt = stmt.where(Item.titre.ilike(f"%{q}%"))

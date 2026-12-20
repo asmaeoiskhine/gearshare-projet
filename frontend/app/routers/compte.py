@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -22,6 +22,7 @@ def render_compte(
     formulaire: str | None = None,
     erreurs: list[str] | None = None,
     saisie: dict[str, str] | None = None,
+    reservations: list[dict[str, Any]] | None = None,
 ) -> HTMLResponse:
     """Affiche la page. `formulaire` dit au-dessus duquel afficher les erreurs.
     Aucun mot de passe saisi ne doit être passé au template."""
@@ -33,6 +34,7 @@ def render_compte(
             "formulaire": formulaire,
             "erreurs": erreurs,
             "saisie": saisie or {},
+            "reservations": reservations or [],  # ce qui empêche de supprimer le compte
         },
         status_code=status_code,
     )
@@ -136,3 +138,29 @@ def changer_etablissement(
             saisie={"establishment": establishment},
         )
     return RedirectResponse("/compte?etablissement=ok", status_code=303)
+
+
+@router.post("/compte/suppression")
+def supprimer_compte(
+    request: Request,
+    token: Token,
+    current_password: Annotated[str, Form()] = "",
+    # Une case non cochée n'envoie rien : c'est le backend qui refuse.
+    confirmation: Annotated[bool, Form()] = False,
+) -> Response:
+    try:
+        api_client.delete_account(token, current_password, confirmation)
+    except ApiError as exc:
+        if exc.status_code not in REFUS:
+            raise
+        return render_compte(
+            request,
+            token,
+            status_code=exc.status_code,
+            formulaire="suppression",
+            erreurs=exc.messages(),
+            reservations=exc.reservations,
+        )
+    response = RedirectResponse("/connexion?compte=supprime", status_code=303)
+    response.delete_cookie(COOKIE_JETON)
+    return response

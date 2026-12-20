@@ -47,6 +47,7 @@ class ItemRead(BaseModel):
     disponible: bool
     created_at: datetime
     owner: OwnerRead
+    retire: bool  # le prêteur a supprimé son compte : l'objet n'est plus proposé
     # Réputation (feature avis) : calculée à la lecture. Pas de moyenne sans avis.
     note_moyenne: float | None
     nombre_avis: int

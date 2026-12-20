@@ -74,6 +74,14 @@ def aujourdhui(client: TestClient) -> date:
     return jour
 
 
+@pytest.fixture
+def avant_le_pret(client: TestClient) -> date:
+    """Fixe la date du jour avant `reservation_active` : Bob peut encore annuler."""
+    jour = date(2026, 8, 31)
+    app.dependency_overrides[get_aujourdhui] = lambda: jour
+    return jour
+
+
 def _bearer(user: User) -> dict[str, str]:
     # On fabrique le jeton directement : le login a ses propres tests,
     # les autres tests n'ont pas à le rejouer.

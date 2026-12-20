@@ -2,6 +2,7 @@ import stripe
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Path, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentUser, DbSession, get_current_user
@@ -54,5 +55,8 @@ async def stripe_webhook(
     except (ValueError, stripe.SignatureVerificationError) as exc:
         raise WebhookInvalide("Signature Stripe invalide.") from exc
     service = PaymentService(ReservationRepository(db), PaymentRepository(db))
-    service.traiter_webhook(event.to_dict())
+    # Dans un thread : traiter_webhook peut attendre le verrou d'une réservation. Dans la boucle
+    # d'événements, cette attente figerait tout le serveur, y compris la requête qui tient ce
+    # verrou et qui doit finir pour le libérer.
+    await run_in_threadpool(service.traiter_webhook, event.to_dict())
     return JSONResponse({"status": "ok"})

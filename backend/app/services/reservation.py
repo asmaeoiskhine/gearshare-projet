@@ -84,6 +84,13 @@ class ReservationService:
             raise RessourceIntrouvable(f"Réservation {reservation_id} introuvable")
         return reservation
 
+    def _get_pour_modifier(self, reservation_id: int) -> Reservation:
+        # Verrouillée et relue : le statut vérifié est encore vrai au moment de l'écriture.
+        reservation = self.reservations.get_for_update(reservation_id)
+        if reservation is None:
+            raise RessourceIntrouvable(f"Réservation {reservation_id} introuvable")
+        return reservation
+
     def consulter(self, reservation_id: int, *, current_user_id: int) -> Reservation:
         reservation = self._get(reservation_id)
         if not est_concerne(reservation, current_user_id):
@@ -109,7 +116,7 @@ class ReservationService:
                 peut_accepter=est_permis(verifier_acceptation, r, current_user_id),
                 peut_refuser=est_permis(verifier_refus, r, current_user_id),
                 peut_payer=est_permis(verifier_paiement, r, current_user_id),
-                peut_annuler=est_permis(verifier_annulation, r, current_user_id),
+                peut_annuler=est_permis(verifier_annulation, r, current_user_id, aujourdhui),
                 peut_cloturer=est_permis(verifier_cloture, r, current_user_id),
                 peut_laisser_avis=est_permis(verifier_avis, r, current_user_id, r.avis),
             )
@@ -155,7 +162,7 @@ class ReservationService:
         ]
 
     def creer(self, *, item_id: int, borrower_id: int, debut: date, fin: date) -> Reservation:
-        item = self.items.get(item_id)
+        item = self.items.get_for_share(item_id)
         if item is None:
             raise RessourceIntrouvable(f"Item {item_id} introuvable")
         verifier_reservation(item, borrower_id)
@@ -177,39 +184,45 @@ class ReservationService:
                 raise ConflitMetier("Ce créneau est déjà réservé") from exc
             raise
 
-    def annuler(self, reservation_id: int, *, current_user_id: int) -> Reservation:
-        reservation = self._get(reservation_id)
-        verifier_annulation(reservation, current_user_id)
+    def annuler(
+        self, reservation_id: int, *, current_user_id: int, aujourdhui: date
+    ) -> Reservation:
+        reservation = self._get_pour_modifier(reservation_id)
+        verifier_annulation(reservation, current_user_id, aujourdhui)
         reservation.statut = "annulee"
         return self.reservations.save(reservation)
 
     def accepter(self, reservation_id: int, *, current_user_id: int) -> Reservation:
         """Accepter ne confirme pas le prêt : il reste à payer (feature paiement-stripe)."""
-        reservation = self._get(reservation_id)
+        reservation = self._get_pour_modifier(reservation_id)
         verifier_acceptation(reservation, current_user_id)
         reservation.statut = "a_payer"
         return self.reservations.save(reservation)
 
     def refuser(self, reservation_id: int, *, current_user_id: int) -> Reservation:
-        reservation = self._get(reservation_id)
+        reservation = self._get_pour_modifier(reservation_id)
         verifier_refus(reservation, current_user_id)
         reservation.statut = "refusee"
         return self.reservations.save(reservation)
 
     def terminer(self, reservation_id: int, *, current_user_id: int) -> Reservation:
         """Clôturer le prêt : le matériel est revenu (prérequis de la feature avis)."""
-        reservation = self._get(reservation_id)
+        reservation = self._get_pour_modifier(reservation_id)
         verifier_cloture(reservation, current_user_id)
         reservation.statut = "terminee"
         return self.reservations.save(reservation)
 
-    def changer_statut(self, reservation_id: int, statut: str, *, current_user_id: int) -> Reservation:
+    def changer_statut(
+        self, reservation_id: int, statut: str, *, current_user_id: int, aujourdhui: date
+    ) -> Reservation:
         if statut == "active":
             return self.accepter(reservation_id, current_user_id=current_user_id)
         if statut == "refusee":
             return self.refuser(reservation_id, current_user_id=current_user_id)
         if statut == "annulee":
-            return self.annuler(reservation_id, current_user_id=current_user_id)
+            return self.annuler(
+                reservation_id, current_user_id=current_user_id, aujourdhui=aujourdhui
+            )
         if statut == "terminee":
             return self.terminer(reservation_id, current_user_id=current_user_id)
         raise ConflitMetier(f"Transition de statut inconnue : {statut}")

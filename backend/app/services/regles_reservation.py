@@ -16,6 +16,10 @@ from app.models.avis import Avis
 from app.models.item import Item
 from app.models.reservation import Reservation
 
+# Acceptée par le prêteur et pas encore terminée. Tant qu'une réservation est engagée, on ne peut
+# supprimer ni l'objet, ni le compte du prêteur, ni celui de l'emprunteur.
+STATUTS_ENGAGES = ("a_payer", "active")
+
 
 def est_concerne(reservation: Reservation, user_id: int) -> bool:
     """L'emprunteur et le propriétaire du matériel, personne d'autre."""
@@ -26,6 +30,8 @@ def verifier_reservation(item: Item, user_id: int) -> None:
     """Ce qui ne dépend pas des dates. Le chevauchement est vérifié à la création."""
     if item.owner_id == user_id:
         raise ConflitMetier("Vous ne pouvez pas réserver votre propre matériel")
+    if item.retire:
+        raise ConflitMetier("Cet objet n'est plus proposé")
     if not item.disponible:
         raise ConflitMetier("Ce matériel n'est pas disponible")
 
@@ -52,7 +58,7 @@ def verifier_paiement(reservation: Reservation, user_id: int) -> None:
         raise ConflitMetier("Seule une réservation acceptée en attente de paiement peut être payée")
 
 
-def verifier_annulation(reservation: Reservation, user_id: int) -> None:
+def verifier_annulation(reservation: Reservation, user_id: int, aujourdhui: date) -> None:
     if reservation.statut == "en_attente":
         # Le propriétaire ne retire pas une demande : il la refuse.
         if user_id != reservation.borrower_id:
@@ -63,6 +69,13 @@ def verifier_annulation(reservation: Reservation, user_id: int) -> None:
         raise ConflitMetier(
             f"Seule une demande en attente ou une réservation active peut être annulée "
             f"(statut actuel : {reservation.statut})"
+        )
+    # Sinon, l'emprunteur pourrait garder l'objet, annuler, puis supprimer son compte.
+    commence = reservation.statut == "active" and aujourdhui >= reservation.date_debut
+    if commence and user_id != reservation.item.owner_id:
+        raise ConflitMetier(
+            "Ce prêt a commencé : seul le propriétaire du matériel peut maintenant "
+            "l'annuler ou le clôturer"
         )
 
 
