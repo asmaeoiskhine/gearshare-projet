@@ -10,7 +10,7 @@
   <p class="alerte alerte-succes" role="status">Votre demande est envoyée et attend la réponse du prêteur.</p>
 {% endif %}
 {% if params.get("demande") == "acceptee" %}
-  <p class="alerte alerte-succes" role="status">La demande est acceptée. La réservation est confirmée.</p>
+  <p class="alerte alerte-succes" role="status">La demande est acceptée. L’emprunteur doit payer par carte pour confirmer la réservation.</p>
 {% endif %}
 {% if params.get("demande") == "refusee" %}
   <p class="alerte alerte-info" role="status">La demande est refusée et le créneau est libéré.</p>
@@ -32,6 +32,15 @@
 {% endif %}
 {% if params.get("avis") == "ok" %}
   <p class="alerte alerte-succes" role="status">Merci, votre avis est enregistré.</p>
+{% endif %}
+{% if params.get("paiement") == "retour" %}
+  <p class="alerte alerte-info" role="status">Retour de Stripe reçu. La réservation ne sera confirmée qu’après vérification du webhook de paiement.</p>
+{% endif %}
+{% if params.get("paiement") == "annule" %}
+  <p class="alerte alerte-info" role="status">Le paiement n’a pas été effectué. Vous pouvez reprendre le paiement tant que la demande est acceptée.</p>
+{% endif %}
+{% if params.get("paiement") == "impossible" %}
+  <p class="alerte alerte-erreur" role="alert">Ce paiement ne peut plus être démarré. Vérifiez le statut de la réservation.</p>
 {% endif %}
 
 <section class="detail-hero">
@@ -98,6 +107,7 @@
                 </div>
                 <span class="badge badge-{{ reservation.statut }}">
                   {% if reservation.statut == "en_attente" %}En attente
+                  {% elif reservation.statut == "a_payer" %}Paiement requis
                   {% elif reservation.statut == "active" %}Confirmée
                   {% elif reservation.statut == "refusee" %}Refusée
                   {% elif reservation.statut == "annulee" %}Annulée
@@ -123,6 +133,13 @@
                     <input type="hidden" name="statut" value="annulee">
                     <input type="hidden" name="item_id" value="{{ item.id }}">
                     <button type="submit" class="button-danger">Retirer la demande</button>
+                  </form>
+                </div>
+              {% elif reservation.statut == "a_payer" %}
+                <p class="reservation-dates">Le prêteur a accepté la demande. Seul l’emprunteur peut confirmer le prêt en payant par carte.</p>
+                <div class="reservation-actions">
+                  <form method="post" action="/items/{{ item.id }}/reservations/{{ reservation.id }}/payer">
+                    <button type="submit">Payer par carte avec Stripe</button>
                   </form>
                 </div>
               {% elif reservation.statut == "active" %}

@@ -8,14 +8,18 @@ from app.core.exceptions import (
     ConflitMetier,
     DomainError,
     EmailDejaUtilise,
+    PaiementIndisponible,
     RessourceIntrouvable,
+    WebhookInvalide,
 )
-from app.routers import auth, avis, items, reservations
+from app.routers import auth, avis, items, payments, reservations
 
 app = FastAPI(title="GearShare API", version="0.3.0")
 app.include_router(auth.router)
 app.include_router(items.router)
 app.include_router(reservations.router)
+app.include_router(payments.checkout_router)
+app.include_router(payments.webhook_router)
 app.include_router(avis.router)
 
 # Un seul endroit fait la correspondance exception métier -> code HTTP.
@@ -23,6 +27,8 @@ STATUS_PAR_EXCEPTION: dict[type[DomainError], int] = {
     RessourceIntrouvable: 404,
     ConflitMetier: 409,
     EmailDejaUtilise: 409,
+    PaiementIndisponible: 503,
+    WebhookInvalide: 400,
     AccesRefuse: 403,
 }
 

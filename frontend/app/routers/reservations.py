@@ -65,6 +65,23 @@ def changer_statut(
     return RedirectResponse(f"/items/{item_id}?annulation=ok", status_code=303)
 
 
+@router.post("/items/{item_id}/reservations/{reservation_id}/payer")
+def payer_reservation(
+    item_id: int,
+    reservation_id: int,
+    token: Token,
+) -> Response:
+    try:
+        checkout = api_client.create_payment_checkout(token, reservation_id)
+    except ApiError as exc:
+        if exc.status_code == 409:
+            return RedirectResponse(
+                f"/items/{item_id}?paiement=impossible", status_code=303
+            )
+        raise
+    return RedirectResponse(checkout["checkout_url"], status_code=303)
+
+
 @router.post("/reservations/{reservation_id}/avis")
 def laisser_avis(
     request: Request,

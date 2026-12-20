@@ -93,7 +93,7 @@ def test_ac_01_6_une_collision_de_base_est_traduite_en_409(
     assert reservation_active.statut == "active"
 
 
-def test_ac_02_1_le_proprietaire_accepte_une_demande(
+def test_ac_02_1_le_proprietaire_accepte_une_demande_qui_attend_le_paiement(
     client_alice: TestClient, reservation_en_attente: Reservation
 ) -> None:
     response = client_alice.patch(
@@ -101,7 +101,7 @@ def test_ac_02_1_le_proprietaire_accepte_une_demande(
     )
 
     assert response.status_code == 200
-    assert response.json()["statut"] == "active"
+    assert response.json()["statut"] == "a_payer"
 
 
 def test_ac_02_2_le_proprietaire_refuse_une_demande_et_libere_le_creneau(
@@ -149,7 +149,9 @@ def test_ac_02_4_traiter_une_demande_inexistante_renvoie_404(
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("current_status", ["active", "refusee", "annulee", "terminee"])
+@pytest.mark.parametrize(
+    "current_status", ["a_payer", "active", "refusee", "annulee", "terminee"]
+)
 def test_ac_02_5_seule_une_demande_en_attente_peut_etre_traitee(
     client_alice: TestClient,
     reservation_en_attente: Reservation,
