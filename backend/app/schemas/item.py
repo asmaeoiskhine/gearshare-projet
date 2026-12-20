@@ -1,10 +1,14 @@
 """Schémas Pydantic du contrat de l'API pour les items."""
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.user import OwnerRead
+
+# Sans tri demandé : les annonces les plus récentes d'abord.
+Tri = Literal["prix_croissant", "prix_decroissant", "meilleure_note"]
 
 
 class ItemReplace(BaseModel):

@@ -177,7 +177,7 @@ def test_ac_03_1_les_objets_d_un_preteur_parti_quittent_la_liste(
 ) -> None:
     reste = nouvel_item(db, carol, "Vélo de course")
     client = request.getfixturevalue(qui)
-    assert [i["id"] for i in client.get("/items", params=params).json()] == [item_velo.id, reste.id]
+    assert [i["id"] for i in client.get("/items", params=params).json()] == [reste.id, item_velo.id]
 
     marquer_supprime(db, alice)
 
@@ -188,6 +188,7 @@ def test_la_pagination_ne_compte_pas_les_objets_retires(
     client: TestClient, db: Session, item_velo: Item, alice: User, carol: User
 ) -> None:
     restants = [nouvel_item(db, carol, f"Tente {i}").id for i in range(3)]
+    restants.reverse()  # la liste commence par les plus récents
     marquer_supprime(db, alice)
 
     pages = [

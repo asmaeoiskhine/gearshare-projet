@@ -52,6 +52,10 @@ class ApiClient:
             response = self._http.request(method, url, headers=headers, **kwargs)
         except httpx.RequestError as exc:
             raise ApiError(503, "Le service est momentanément indisponible.") from exc
+        except httpx.InvalidURL as exc:
+            # httpx refuse une adresse de plus de 65 000 caractères environ : c'est la saisie qui
+            # est en cause, pas le backend.
+            raise ApiError(422, "La saisie est trop longue.") from exc
         if response.is_error:
             try:
                 corps = response.json()
@@ -128,8 +132,16 @@ class ApiClient:
 
     # --- items -----------------------------------------------------------
 
-    def list_items(self, limit: int = 20) -> list[dict[str, Any]]:
-        return self._send("GET", "/items", params={"limit": limit})
+    def list_items(
+        self, *, q: str | None = None, tri: str | None = None, skip: int = 0, limit: int = 20
+    ) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {"skip": skip, "limit": limit}
+        # Une valeur vide n'est pas envoyée : le backend refuserait un tri vide.
+        if q:
+            params["q"] = q
+        if tri:
+            params["tri"] = tri
+        return self._send("GET", "/items", params=params)
 
     def get_item(self, item_id: int) -> dict[str, Any]:
         return self._send("GET", f"/items/{item_id}")

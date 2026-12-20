@@ -1,9 +1,23 @@
-from sqlalchemy import select
+from collections.abc import Sequence
+
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.item import Item
 from app.models.reservation import Reservation
 from app.models.user import User
+
+
+def _criteres_du_tri(tri: str | None) -> list[ColumnElement]:
+    """Les ordres possibles, dans une liste fermée : le tri reçu n'entre jamais dans le SQL."""
+    # nulls_last : en ordre décroissant, PostgreSQL mettrait les objets sans avis en premier.
+    meilleure_note = Item.note_moyenne.desc().nulls_last()
+    return {
+        None: [],
+        "prix_croissant": [Item.tarif_jour.asc(), meilleure_note],
+        "prix_decroissant": [Item.tarif_jour.desc(), meilleure_note],
+        "meilleure_note": [meilleure_note, Item.nombre_avis.desc(), Item.tarif_jour.asc()],
+    }[tri]
 
 
 class ItemRepository:
@@ -56,8 +70,9 @@ class ItemRepository:
         *,
         skip: int = 0,
         limit: int = 20,
-        q: str | None = None,
+        mots: Sequence[str] = (),
         disponible: bool | None = None,
+        tri: str | None = None,
     ) -> list[Item]:
         # selectinload : les propriétaires sont chargés en UNE requête pour toute la page,
         # au lieu d'une requête par item au moment de la sérialisation (N+1).
@@ -68,12 +83,24 @@ class ItemRepository:
             .where(User.deleted_at.is_(None))
             .options(selectinload(Item.owner))
         )
-        if q:
-            # valeur paramétrée par SQLAlchemy : pas d'injection SQL possible
-            stmt = stmt.where(Item.titre.ilike(f"%{q}%"))
+        for mot in mots:
+            # Chaque mot est exigé, dans le titre ou la description. La valeur est paramétrée par
+            # SQLAlchemy (pas d'injection SQL), et autoescape rend % et _ ordinaires.
+            stmt = stmt.where(
+                or_(
+                    Item.titre.icontains(mot, autoescape=True),
+                    Item.description.icontains(mot, autoescape=True),
+                )
+            )
         if disponible is not None:
             stmt = stmt.where(Item.disponible == disponible)
-        stmt = stmt.order_by(Item.id).offset(skip).limit(limit)
+        # Les objets disponibles d'abord, puis le tri demandé, puis les plus récents. L'id est
+        # unique : sans lui, deux objets de même date pourraient changer de place d'une page à
+        # l'autre.
+        stmt = stmt.order_by(
+            Item.disponible.desc(), *_criteres_du_tri(tri), Item.created_at.desc(), Item.id.desc()
+        )
+        stmt = stmt.offset(skip).limit(limit)
         return list(self.db.scalars(stmt))
 
     def add(self, item: Item) -> Item:

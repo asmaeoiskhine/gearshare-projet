@@ -21,9 +21,13 @@ class ItemService:
         return item
 
     def lister(
-        self, *, skip: int, limit: int, q: str | None, disponible: bool | None
+        self, *, skip: int, limit: int, q: str | None, disponible: bool | None, tri: str | None
     ) -> list[Item]:
-        return self.items.list_all(skip=skip, limit=limit, q=q, disponible=disponible)
+        # PostgreSQL refuse le caractère nul : on le traite comme un espace.
+        mots = (q or "").replace("\x00", " ").split()
+        return self.items.list_all(
+            skip=skip, limit=limit, mots=mots, disponible=disponible, tri=tri
+        )
 
     def creer(self, data: dict[str, Any], *, owner_id: int) -> Item:
         # owner_id vient toujours du jeton (current_user), jamais du corps de la requête

@@ -128,7 +128,8 @@ def test_lister_avec_skip_saute_les_premiers(client: TestClient, db: Session, al
 
     response = client.get("/items", params={"skip": 40, "limit": 20})
 
-    assert [item["titre"] for item in response.json()] == [f"Item {i}" for i in range(41, 51)]
+    # Les plus récents d'abord : après les quarante premiers, il reste les dix plus anciens.
+    assert [item["titre"] for item in response.json()] == [f"Item {i}" for i in range(10, 0, -1)]
 
 
 def test_lister_filtre_par_titre_sans_tenir_compte_de_la_casse(

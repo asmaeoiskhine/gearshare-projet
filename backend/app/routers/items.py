@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Response
+from pydantic import StringConstraints
 
 from app.api.deps import Aujourdhui, CurrentUser, CurrentUserEcriture, DbSession
 from app.models.item import Item
@@ -9,7 +10,7 @@ from app.repositories.reservation import ReservationRepository
 from app.routers.avis import AvisServiceDep
 from app.routers.reservations import ReservationServiceDep
 from app.schemas.avis import AvisPublicRead
-from app.schemas.item import ItemActionsRead, ItemCreate, ItemRead, ItemReplace, ItemUpdate
+from app.schemas.item import ItemActionsRead, ItemCreate, ItemRead, ItemReplace, ItemUpdate, Tri
 from app.schemas.reservation import CreneauRead
 from app.services.avis import AvisPublic
 from app.services.item import ItemService
@@ -24,6 +25,8 @@ def get_item_service(db: DbSession) -> ItemService:
 
 ItemServiceDep = Annotated[ItemService, Depends(get_item_service)]
 ItemId = Annotated[int, Path(ge=1)]
+# Les espaces autour sont retirés avant le contrôle de longueur.
+Recherche = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
 
 
 @router.get("", response_model=list[ItemRead])
@@ -31,10 +34,11 @@ def list_items(
     service: ItemServiceDep,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
-    q: str | None = None,
+    q: Recherche | None = None,
     disponible: bool | None = None,
+    tri: Tri | None = None,
 ) -> list[Item]:
-    return service.lister(skip=skip, limit=limit, q=q, disponible=disponible)
+    return service.lister(skip=skip, limit=limit, q=q, disponible=disponible, tri=tri)
 
 
 @router.get("/{item_id}", response_model=ItemRead)
