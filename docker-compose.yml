@@ -27,6 +27,16 @@ services:
       - ./backend/alembic:/code/alembic
     command: alembic upgrade head
 
+  # Crée les données de démo, puis s'arrête. Relancé à chaque "up" sans rien créer en double.
+  # Le backend n'en dépend pas : un échec du seed n'empêche pas l'API de démarrer.
+  seed:
+    build: ./backend
+    env_file: .env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: python -m scripts.seed_demo
+
   backend:
     build: ./backend
     env_file: .env

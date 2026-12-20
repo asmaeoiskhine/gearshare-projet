@@ -9,7 +9,8 @@ Projet du cours « Fullstack data application » (ESIEE, E5), par Asmae Oiskhine
 
 - **Backend** : Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 17, authentification JWT
 - **Frontend** : FastAPI + Jinja2, qui parle au backend uniquement par l'API REST
-- **Docker Compose** : `db`, `migrate` (applique les migrations puis s'arrête), `backend`, `frontend`
+- **Docker Compose** : `db`, `migrate` (applique les migrations puis s'arrête), `seed` (crée les
+  données de démo puis s'arrête), `backend`, `frontend`
 - **Tests** : pytest, côté backend et côté frontend
 
 ## Démarrer
@@ -39,6 +40,9 @@ Pour se connecter, utiliser l'un de ces comptes, avec le mot de passe indiqué p
 - `camille.demo@example.com` (Camille Démo)
 
 Ce mot de passe ne protège que ces comptes fictifs, sur votre machine.
+
+Si votre `.env` date d'avant les données de démo, ajoutez-y `DEMO_PASSWORD` (voir
+`.env.example`, au moins 12 caractères), puis relancez le seed : `docker compose run --rm seed`.
 
 ### Paiement Stripe (facultatif, mode test)
 
