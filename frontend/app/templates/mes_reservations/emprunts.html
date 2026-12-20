@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Mes emprunts — GearShare{% endblock %}
+
+{% block content %}
+<h1>Mes emprunts</h1>
+
+{% if emprunts %}
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Objet</th><th>Propriétaire</th><th>Du</th><th>Au</th><th>Statut</th><th>Mon avis</th></tr>
+    </thead>
+    <tbody>
+      {% for emprunt in emprunts %}
+        <tr>
+          <td><a href="/items/{{ emprunt.item.id }}">{{ emprunt.item.titre }}</a></td>
+          <td>{{ emprunt.proprietaire }}</td>
+          <td>{{ emprunt.date_debut }}</td>
+          <td>{{ emprunt.date_fin }}</td>
+          <td><span class="badge badge-{{ emprunt.statut }}">{{ LIBELLES_STATUT[emprunt.statut] }}</span></td>
+          <td>
+            {% if emprunt.avis %}
+              <strong>{{ emprunt.avis.note }} / 5</strong>
+              {% if emprunt.avis.commentaire %}<p>{{ emprunt.avis.commentaire }}</p>{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+{% else %}
+  <p>Vous n'avez encore aucun emprunt.</p>
+{% endif %}
+{% endblock %}

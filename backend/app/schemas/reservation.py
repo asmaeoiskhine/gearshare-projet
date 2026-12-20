@@ -4,7 +4,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.avis import AvisResume
+from app.schemas.avis import AvisDuPretRead, AvisResume
+
+
+# Le statut vu par l'utilisateur, calculé avec la date du jour (services/regles_reservation.py).
+StatutAffiche = Literal[
+    "en_attente", "a_payer", "a_venir", "en_cours", "a_cloturer", "refusee", "annulee", "terminee"
+]
 
 
 class ReservationCreate(BaseModel):
@@ -32,6 +38,69 @@ class ReservationRead(BaseModel):
     date_fin: date
     statut: Literal["en_attente", "a_payer", "active", "refusee", "annulee", "terminee"]
     avis: AvisResume | None = None  # l'avis de l'emprunteur (sa note), s'il en a laissé un
+
+
+class CreneauRead(BaseModel):
+    """Un créneau sur la page d'un objet, visible par tout utilisateur connecté.
+
+    Volontairement limité : ni emprunteur, ni avis. Les `peut_...` ne concernent que
+    l'utilisateur qui fait la demande."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    date_debut: date
+    date_fin: date
+    statut: StatutAffiche
+    peut_accepter: bool
+    peut_refuser: bool
+    peut_payer: bool
+    peut_annuler: bool
+    peut_cloturer: bool
+    peut_laisser_avis: bool
+
+
+class ItemResume(BaseModel):
+    """L'objet d'un prêt : de quoi l'afficher et faire un lien vers sa page."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    titre: str
+
+
+class PretRead(BaseModel):
+    """Une fois où j'ai prêté un objet. De l'emprunteur, seulement le nom affiché."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    date_debut: date
+    date_fin: date
+    statut: StatutAffiche
+    emprunteur: str
+    avis: AvisDuPretRead | None
+
+
+class PretsParItemRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    item: ItemResume
+    prets: list[PretRead]
+
+
+class EmpruntRead(BaseModel):
+    """Une fois où j'ai emprunté un objet. Du propriétaire, seulement le nom affiché."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    item: ItemResume
+    proprietaire: str
+    date_debut: date
+    date_fin: date
+    statut: StatutAffiche
+    avis: AvisDuPretRead | None
 
 
 class ReservationStatutUpdate(BaseModel):

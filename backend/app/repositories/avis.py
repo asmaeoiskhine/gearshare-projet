@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflitMetier
 from app.models.avis import Avis
+from app.models.reservation import Reservation
 
 
 class AvisRepository:
@@ -14,6 +15,16 @@ class AvisRepository:
 
     def get_by_reservation(self, reservation_id: int) -> Avis | None:
         return self.db.scalars(select(Avis).where(Avis.reservation_id == reservation_id)).first()
+
+    def list_by_item(self, item_id: int) -> list[Avis]:
+        """Tous les avis d'un item, les plus récents en premier."""
+        stmt = (
+            select(Avis)
+            .join(Reservation, Reservation.id == Avis.reservation_id)
+            .where(Reservation.item_id == item_id)
+            .order_by(Avis.created_at.desc(), Avis.id.desc())
+        )
+        return list(self.db.scalars(stmt))
 
     def add(self, avis: Avis) -> Avis:
         # Savepoint : si la base refuse l'insertion (deux envois simultanés qui passent

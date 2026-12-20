@@ -151,6 +151,24 @@ def test_me_renvoie_le_meme_401_quelle_que_soit_la_cause(
     assert response.json() == {"detail": "Identifiants invalides"}
 
 
+@pytest.mark.parametrize(
+    ("avance", "attendu"),
+    [(3, 200), (60, 401)],
+    ids=["petit-recul-tolere", "trop-loin-dans-le-futur"],
+)
+def test_jeton_venu_du_futur(
+    client: TestClient, alice: User, avance: int, attendu: int
+) -> None:
+    """L'horloge a reculé de `avance` secondes depuis la création du jeton."""
+    iat = datetime.now(timezone.utc) + timedelta(seconds=avance)
+    payload = {"sub": str(alice.id), "ver": 0, "iat": iat, "exp": iat + timedelta(minutes=5)}
+    jeton = jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
+
+    response = client.get("/auth/me", headers={"Authorization": f"Bearer {jeton}"})
+
+    assert response.status_code == attendu
+
+
 def test_jeton_alg_none_refuse(client: TestClient, alice: User) -> None:
     jeton = jwt.encode(
         {"sub": str(alice.id), "ver": 0, "exp": 9999999999, "iat": 0}, key=None, algorithm="none"

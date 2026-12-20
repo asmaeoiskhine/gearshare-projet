@@ -58,20 +58,29 @@ def create_item(
 def render_detail(
     request: Request, item_id: int, status_code: int = 200, **contexte: Any
 ) -> HTMLResponse:
-    """Page de détail d'un item, avec ses réservations.
+    """Page de détail d'un item, avec ses avis et ses créneaux réservés.
 
     Utilisée par la route GET, et par les routes POST du router `reservations`
     quand il faut réafficher la page avec des messages d'erreur.
     """
     item = api_client.get_item(item_id)
-    # Les réservations ne sont visibles qu'une fois connecté (le backend exige un jeton).
+    avis = api_client.list_avis(item_id)
+    # Les créneaux ne sont visibles qu'une fois connecté (le backend exige un jeton).
     # Sans cookie, on n'appelle même pas l'API : un visiteur peut voir l'objet.
     token = get_token(request)
-    reservations = api_client.list_reservations(token, item_id) if token else None
+    creneaux = api_client.list_creneaux(token, item_id) if token else None
+    # Un visiteur n'a pas de formulaire : la page lui propose de se connecter.
+    peut_reserver = api_client.get_item_actions(token, item_id)["peut_reserver"] if token else False
     return templates.TemplateResponse(
         request,
         "items/detail.html",
-        {"item": item, "reservations": reservations, **contexte},
+        {
+            "item": item,
+            "avis": avis,
+            "creneaux": creneaux,
+            "peut_reserver": peut_reserver,
+            **contexte,
+        },
         status_code=status_code,
     )
 

@@ -2,11 +2,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Response
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import Aujourdhui, CurrentUser, DbSession
 from app.models.item import Item
 from app.repositories.item import ItemRepository
-from app.schemas.item import ItemCreate, ItemRead, ItemReplace, ItemUpdate
+from app.routers.avis import AvisServiceDep
+from app.routers.reservations import ReservationServiceDep
+from app.schemas.avis import AvisPublicRead
+from app.schemas.item import ItemActionsRead, ItemCreate, ItemRead, ItemReplace, ItemUpdate
+from app.schemas.reservation import CreneauRead
+from app.services.avis import AvisPublic
 from app.services.item import ItemService
+from app.services.reservation import Creneau
 
 router = APIRouter(prefix="/items", tags=["items"])
 
@@ -33,6 +39,32 @@ def list_items(
 @router.get("/{item_id}", response_model=ItemRead)
 def get_item(item_id: ItemId, service: ItemServiceDep) -> Item:
     return service.get(item_id)
+
+
+@router.get("/{item_id}/creneaux", response_model=list[CreneauRead])
+def list_creneaux(
+    item_id: ItemId,
+    current_user: CurrentUser,
+    aujourdhui: Aujourdhui,
+    service: ReservationServiceDep,
+) -> list[Creneau]:
+    return service.creneaux(item_id, current_user_id=current_user.id, aujourdhui=aujourdhui)
+
+
+@router.get("/{item_id}/actions", response_model=ItemActionsRead)
+def get_actions(
+    item_id: ItemId, current_user: CurrentUser, service: ReservationServiceDep
+) -> ItemActionsRead:
+    # À part de GET /items/{id}, qui est public et ne sait pas qui le demande.
+    return ItemActionsRead(
+        peut_reserver=service.peut_reserver(item_id, current_user_id=current_user.id)
+    )
+
+
+@router.get("/{item_id}/avis", response_model=list[AvisPublicRead])
+def list_avis(item_id: ItemId, service: AvisServiceDep) -> list[AvisPublic]:
+    # Pas de CurrentUser : les avis sont publics.
+    return service.lister_publics(item_id)
 
 
 @router.post("", response_model=ItemRead, status_code=201)

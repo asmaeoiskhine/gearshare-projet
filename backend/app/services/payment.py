@@ -7,7 +7,6 @@ import stripe
 
 from app.core.config import settings
 from app.core.exceptions import (
-    AccesRefuse,
     ConflitMetier,
     PaiementIndisponible,
     RessourceIntrouvable,
@@ -16,6 +15,7 @@ from app.core.exceptions import (
 from app.models.payment import Payment
 from app.repositories.payment import PaymentRepository
 from app.repositories.reservation import ReservationRepository
+from app.services.regles_reservation import verifier_paiement
 
 logger = logging.getLogger(__name__)
 EVENEMENTS_STRIPE_GERES = {"checkout.session.completed", "checkout.session.expired"}
@@ -53,10 +53,7 @@ class PaymentService:
         reservation = self.reservations.get_for_update(reservation_id)
         if reservation is None:
             raise RessourceIntrouvable(f"Réservation {reservation_id} introuvable")
-        if reservation.borrower_id != current_user_id:
-            raise AccesRefuse("Seul l'emprunteur peut payer cette réservation")
-        if reservation.statut != "a_payer":
-            raise ConflitMetier("Seule une réservation acceptée en attente de paiement peut être payée")
+        verifier_paiement(reservation, current_user_id)
 
         dernier = self.payments.latest_for_reservation(reservation.id)
         client = stripe.StripeClient(key)

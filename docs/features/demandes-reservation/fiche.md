@@ -143,7 +143,7 @@ AC-03.4  Given une demande déjà refusée ou annulée
 - **Données existantes** : la migration doit préserver les statuts et réservations actuels ; le `downgrade()` doit traiter les nouveaux statuts avant de rétablir l'ancienne contrainte.
 - **Concurrence** : deux demandes simultanées ne doivent pas pouvoir réserver le même créneau. Une vérification applicative seule peut être insuffisante ; le plan devra préciser la garantie en base.
 - **Produit** : une demande en attente bloque immédiatement les dates. Sans expiration, elle peut bloquer le matériel jusqu'à une action manuelle.
-- **Visibilité** : les réservations restent visibles aux utilisateurs connectés comme aujourd'hui ; la feature ne change pas cette règle.
+- **Visibilité** : une réservation n'est visible que par l'emprunteur et le propriétaire du matériel. Les autres utilisateurs connectés voient seulement les dates et le statut des créneaux, sans l'emprunteur (règle de la feature [mes-reservations](../mes-reservations/fiche.md), US-04).
 
 ### 6.3. Taille estimée
 

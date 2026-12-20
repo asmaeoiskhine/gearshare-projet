@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import get_db
 from app.core.config import settings
+from app.core.horloge import get_aujourdhui
 from app.core.security import create_access_token
 from app.main import app
 from app.models import Base, Item, Reservation, User
@@ -63,6 +64,14 @@ def client(db: Session) -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def aujourdhui(client: TestClient) -> date:
+    """Fixe la date du jour de l'API au 3 septembre 2026. `client` retire l'override à la fin."""
+    jour = date(2026, 9, 3)
+    app.dependency_overrides[get_aujourdhui] = lambda: jour
+    return jour
 
 
 def _bearer(user: User) -> dict[str, str]:
