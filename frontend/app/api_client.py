@@ -52,6 +52,10 @@ class ApiClient:
             response = self._http.request(method, url, headers=headers, **kwargs)
         except httpx.RequestError as exc:
             raise ApiError(503, "Le service est momentanément indisponible.") from exc
+        except httpx.InvalidURL as exc:
+            # httpx refuse une adresse de plus de 65 000 caractères environ : c'est la saisie qui
+            # est en cause, pas le backend.
+            raise ApiError(422, "La saisie est trop longue.") from exc
         if response.is_error:
             try:
                 corps = response.json()

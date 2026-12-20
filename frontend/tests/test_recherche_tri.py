@@ -92,6 +92,20 @@ def test_ac_01_10_message_avec_la_limite_et_saisie_conservee(
     assert AUCUN_RESULTAT not in page.text and CATALOGUE_VIDE not in page.text
 
 
+def test_une_recherche_demesuree_affiche_le_meme_message(
+    visiteur: TestClient, faux_backend: FauxBackend
+) -> None:
+    # Chaque espace passe de « + » à « %20 » : httpx refuse l'adresse, trop longue pour lui, avant
+    # même d'appeler le backend.
+    page = visiteur.get("/items?q=" + "a+" * 20_000)
+
+    assert faux_backend.appels == []
+    assert page.status_code == 422
+    assert "trop longue : 120 caractères au maximum" in texte(page.text)
+    assert "a a a" in champ_recherche(page.text)
+    assert titres(page.text) == []
+
+
 def test_ac_01_12_meme_page_pour_un_visiteur_et_un_connecte(
     visiteur: TestClient, connecte: TestClient, faux_backend: FauxBackend
 ) -> None:
