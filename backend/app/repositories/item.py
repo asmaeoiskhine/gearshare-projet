@@ -1,4 +1,6 @@
-from sqlalchemy import select
+from collections.abc import Sequence
+
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.item import Item
@@ -56,7 +58,7 @@ class ItemRepository:
         *,
         skip: int = 0,
         limit: int = 20,
-        q: str | None = None,
+        mots: Sequence[str] = (),
         disponible: bool | None = None,
     ) -> list[Item]:
         # selectinload : les propriétaires sont chargés en UNE requête pour toute la page,
@@ -68,9 +70,15 @@ class ItemRepository:
             .where(User.deleted_at.is_(None))
             .options(selectinload(Item.owner))
         )
-        if q:
-            # valeur paramétrée par SQLAlchemy : pas d'injection SQL possible
-            stmt = stmt.where(Item.titre.ilike(f"%{q}%"))
+        for mot in mots:
+            # Chaque mot est exigé, dans le titre ou la description. La valeur est paramétrée par
+            # SQLAlchemy (pas d'injection SQL), et autoescape rend % et _ ordinaires.
+            stmt = stmt.where(
+                or_(
+                    Item.titre.icontains(mot, autoescape=True),
+                    Item.description.icontains(mot, autoescape=True),
+                )
+            )
         if disponible is not None:
             stmt = stmt.where(Item.disponible == disponible)
         # Les objets disponibles d'abord, puis les plus récents. L'id est unique : sans lui, deux
