@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.item import Item
+from app.models.reservation import Reservation
 from app.models.user import User
 
 
@@ -33,6 +34,22 @@ class ItemRepository:
             .with_for_update(of=Item)
             .execution_options(populate_existing=True)
         )
+
+    def list_by_owner_for_update(self, owner_id: int) -> list[Item]:
+        """Verrouille et relit tous les items d'un propriétaire, dans l'ordre des id."""
+        stmt = (
+            select(Item)
+            .where(Item.owner_id == owner_id)
+            .order_by(Item.id)
+            .with_for_update(of=Item)
+            .execution_options(populate_existing=True)
+        )
+        return list(self.db.scalars(stmt))
+
+    def ids_avec_reservation(self, item_ids: list[int]) -> set[int]:
+        """Parmi ces items, ceux qui ont une réservation, quel que soit son statut."""
+        stmt = select(Reservation.item_id).where(Reservation.item_id.in_(item_ids)).distinct()
+        return set(self.db.scalars(stmt))
 
     def list_all(
         self,

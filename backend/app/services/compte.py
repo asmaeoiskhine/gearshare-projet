@@ -11,7 +11,7 @@ class CompteService:
         self.users = users
 
     def changer_mot_de_passe(self, user: User, *, actuel: str, nouveau: str) -> None:
-        self._verifier_mot_de_passe(user, actuel)
+        self.verifier_mot_de_passe(user, actuel)
         if nouveau == actuel:
             raise ConflitMetier(
                 "Le nouveau mot de passe doit être différent du mot de passe actuel"
@@ -20,7 +20,7 @@ class CompteService:
 
     def changer_email(self, user: User, *, email: str, mot_de_passe: str) -> User:
         # Le mot de passe d'abord : sans lui, on n'apprend pas si une adresse est prise.
-        self._verifier_mot_de_passe(user, mot_de_passe)
+        self.verifier_mot_de_passe(user, mot_de_passe)
         email = email.lower()
         if email == user.email:
             return user  # rien à écrire, donc pas de date de modification
@@ -40,7 +40,7 @@ class CompteService:
             return user
         return self.users.update(user, establishment=establishment)
 
-    def _verifier_mot_de_passe(self, user: User, actuel: str) -> None:
+    def verifier_mot_de_passe(self, user: User, actuel: str) -> None:
         # Verrouiller d'abord : sinon, une demande déjà en cours avec l'ancien mot de passe
         # aboutirait après que le titulaire l'a changé.
         self._verrouiller(user)

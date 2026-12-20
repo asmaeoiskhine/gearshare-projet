@@ -1,7 +1,5 @@
 """Acceptance tests for booking requests and owner decisions."""
-from datetime import timedelta
-
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient

@@ -40,6 +40,24 @@ class ReservationRepository:
         )
         return list(self.db.scalars(stmt))
 
+    def list_ouvertes_de_l_utilisateur_for_update(
+        self, user_id: int, item_ids: list[int]
+    ) -> list[Reservation]:
+        """Celles où il est emprunteur, et celles de ses objets (`item_ids`, déjà verrouillés).
+        Toujours dans l'ordre des id : deux suppressions qui se croisent ne se bloquent pas."""
+        stmt = (
+            select(Reservation)
+            .options(selectinload(Reservation.item))
+            .where(
+                or_(Reservation.borrower_id == user_id, Reservation.item_id.in_(item_ids)),
+                Reservation.statut.in_(STATUTS_OUVERTS),
+            )
+            .order_by(Reservation.id)
+            .with_for_update(of=Reservation)
+            .execution_options(populate_existing=True)
+        )
+        return list(self.db.scalars(stmt))
+
     def list_concernant(
         self, user_id: int, *, item_id: int | None = None, skip: int = 0, limit: int = 20
     ) -> list[Reservation]:

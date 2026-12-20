@@ -10,6 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
 from app.models import Avis, Item, Payment, Reservation, User
+from app.repositories.item import ItemRepository
+from app.repositories.reservation import ReservationRepository
+from app.repositories.user import UserRepository
+from app.services.compte import CompteService
+from app.services.suppression_compte import SuppressionCompteService
 
 JOUR = date(2026, 9, 3)  # la date du jour fixée par la fixture `aujourdhui`
 SUPPRIME_LE = datetime(2026, 9, 1, tzinfo=timezone.utc)
@@ -21,6 +26,20 @@ def marquer_supprime(db: Session, user: User) -> None:
     user.email = user.password_hash = user.establishment = None
     user.display_name = "Utilisateur supprimé"
     user.deleted_at = SUPPRIME_LE
+    db.flush()
+
+
+def suppression(session: Session) -> SuppressionCompteService:
+    users = UserRepository(session)
+    return SuppressionCompteService(
+        CompteService(users), users, ItemRepository(session), ReservationRepository(session)
+    )
+
+
+def donner_mot_de_passe(db: Session, *users: User) -> None:
+    """Les fixtures ont un faux condensat ("x"). Peu d'itérations : le test reste rapide."""
+    for user in users:
+        user.password_hash = hash_password(MOT_DE_PASSE, iterations=1_000)
     db.flush()
 
 
@@ -393,3 +412,38 @@ def test_ac_06_8_une_demande_en_attente_se_retire_meme_apres_sa_date_de_debut(
 
     assert response.status_code == 200
     assert response.json()["statut"] == "annulee"
+
+
+# --- la suppression elle-même, dans le service ------------------------------------------------
+
+
+def test_le_compte_est_anonymise_en_base(db: Session, alice: User) -> None:
+    donner_mot_de_passe(db, alice)
+    alice.establishment = "ESIEE"
+    db.flush()
+    version = alice.token_version
+
+    suppression(db).supprimer(alice, mot_de_passe=MOT_DE_PASSE, aujourdhui=JOUR)
+
+    db.expire_all()
+    assert alice.display_name == "Utilisateur supprimé"
+    assert (alice.email, alice.password_hash, alice.establishment) == (None, None, None)
+    assert alice.deleted_at is not None
+    assert alice.token_version == version + 1
+    assert alice.profile_updated_at is None  # ce n'est pas une modification du profil
+
+
+def test_les_objets_sans_demande_sont_effaces_et_les_autres_perdent_leur_description(
+    db: Session, alice: User, bob: User, item_velo: Item
+) -> None:
+    donner_mot_de_passe(db, alice)
+    jamais_demande = nouvel_item(db, alice, "Perceuse", description="Appelez Alice").id
+    chez_bob = nouvel_item(db, bob, "Tente", description="Deux places")
+    reserver(db, item_velo, bob, date(2026, 1, 1), statut="annulee")
+
+    suppression(db).supprimer(alice, mot_de_passe=MOT_DE_PASSE, aujourdhui=JOUR)
+
+    db.expire_all()
+    assert db.get(Item, jamais_demande) is None
+    assert (item_velo.titre, item_velo.description) == ("Vélo de ville", None)
+    assert chez_bob.description == "Deux places"

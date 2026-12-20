@@ -15,7 +15,12 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user_ecriture
-from app.core.exceptions import CompteSupprime, ConflitMetier, RessourceIntrouvable
+from app.core.exceptions import (
+    CompteSupprime,
+    ConflitMetier,
+    RessourceIntrouvable,
+    SuppressionBloquee,
+)
 from app.core.security import hash_password
 from app.models import Item, Reservation, User
 from app.repositories.item import ItemRepository
@@ -24,7 +29,7 @@ from app.repositories.user import UserRepository
 from app.services.compte import CompteService
 from app.services.item import ItemService
 from app.services.reservation import ReservationService
-from tests.test_feature_supprimer_compte import MOT_DE_PASSE, marquer_supprime
+from tests.test_feature_supprimer_compte import MOT_DE_PASSE, marquer_supprime, suppression
 
 
 @dataclass(frozen=True)
@@ -157,13 +162,13 @@ def test_changer_son_nom_ou_son_etablissement_apres_suppression_est_refuse(
 
 
 def test_supprimer_un_objet_attend_l_acceptation_en_cours(engine: Engine, ids: Ids) -> None:
-    with Session(engine) as acceptation, Session(engine) as suppression:
+    with Session(engine) as acceptation, Session(engine) as autre:
         reservations(acceptation).accepter(ids.demande, current_user_id=ids.preteur)
 
         def supprimer() -> None:
-            items(suppression).supprimer(ids.item, current_user_id=ids.preteur)
+            items(autre).supprimer(ids.item, current_user_id=ids.preteur)
 
-        verifier_l_attente(suppression, supprimer)
+        verifier_l_attente(autre, supprimer)
         acceptation.commit()
 
         with pytest.raises(ConflitMetier):
@@ -171,10 +176,109 @@ def test_supprimer_un_objet_attend_l_acceptation_en_cours(engine: Engine, ids: I
 
 
 def test_accepter_une_demande_dont_l_objet_vient_d_etre_supprime(engine: Engine, ids: Ids) -> None:
-    with Session(engine) as acceptation, Session(engine) as suppression:
+    with Session(engine) as acceptation, Session(engine) as autre:
         acceptation.get(Reservation, ids.demande)
-        items(suppression).supprimer(ids.item, current_user_id=ids.preteur)
-        suppression.commit()
+        items(autre).supprimer(ids.item, current_user_id=ids.preteur)
+        autre.commit()
 
         with pytest.raises(RessourceIntrouvable):
             reservations(acceptation).accepter(ids.demande, current_user_id=ids.preteur)
+
+
+# --- supprimer son compte ---------------------------------------------------------------------
+
+
+def supprimer_compte(session: Session, user_id: int) -> None:
+    suppression(session).supprimer(
+        session.get(User, user_id), mot_de_passe=MOT_DE_PASSE, aujourdhui=date(2026, 9, 3)
+    )
+
+
+def statuts(engine: Engine, ids: Ids) -> list[str]:
+    with Session(engine) as session:
+        return [r.statut for r in session.query(Reservation).filter_by(item_id=ids.item)]
+
+
+def test_la_suppression_attend_une_acceptation_en_cours_puis_est_refusee(
+    engine: Engine, ids: Ids
+) -> None:
+    with Session(engine) as acceptation, Session(engine) as depart:
+        reservations(acceptation).accepter(ids.demande, current_user_id=ids.preteur)
+
+        verifier_l_attente(depart, lambda: supprimer_compte(depart, ids.preteur))
+        acceptation.commit()
+
+        with pytest.raises(SuppressionBloquee) as refus:
+            supprimer_compte(depart, ids.preteur)
+
+    assert [(r.id, r.statut) for r in refus.value.reservations] == [(ids.demande, "a_payer")]
+
+
+def test_la_suppression_attend_une_demande_en_cours_puis_la_refuse(
+    engine: Engine, ids: Ids
+) -> None:
+    with Session(engine) as demande, Session(engine) as depart:
+        reserver(demande, ids)
+
+        verifier_l_attente(depart, lambda: supprimer_compte(depart, ids.preteur))
+        demande.commit()
+        supprimer_compte(depart, ids.preteur)
+        depart.commit()
+
+    assert statuts(engine, ids) == ["refusee", "refusee"]
+
+
+def test_la_suppression_de_l_emprunteur_attend_sa_demande_en_cours_puis_l_annule(
+    engine: Engine, ids: Ids
+) -> None:
+    with Session(engine) as demande, Session(engine) as depart:
+        get_current_user_ecriture(demande.get(User, ids.emprunteur), demande)
+        reserver(demande, ids)
+
+        verifier_l_attente(depart, lambda: supprimer_compte(depart, ids.emprunteur))
+        demande.commit()
+        supprimer_compte(depart, ids.emprunteur)
+        depart.commit()
+
+    assert statuts(engine, ids) == ["annulee", "annulee"]
+
+
+def test_accepter_apres_la_suppression_est_refuse(engine: Engine, ids: Ids) -> None:
+    with Session(engine) as acceptation, Session(engine) as depart:
+        acceptation.get(Reservation, ids.demande)  # lue « en attente »
+        supprimer_compte(depart, ids.preteur)
+        depart.commit()
+
+        with pytest.raises(ConflitMetier):
+            reservations(acceptation).accepter(ids.demande, current_user_id=ids.preteur)
+
+    assert statuts(engine, ids) == ["refusee"]
+
+
+def test_la_suppression_attend_un_paiement_en_cours_puis_est_refusee(
+    engine: Engine, ids: Ids
+) -> None:
+    with Session(engine) as paiement, Session(engine) as depart:
+        reservations(paiement).accepter(ids.demande, current_user_id=ids.preteur)
+        paiement.commit()
+        # Ce que fait le webhook Stripe : verrouiller la réservation, puis la rendre active.
+        ReservationRepository(paiement).get_for_update(ids.demande).statut = "active"
+        paiement.flush()
+
+        verifier_l_attente(depart, lambda: supprimer_compte(depart, ids.emprunteur))
+        paiement.commit()
+
+        with pytest.raises(SuppressionBloquee) as refus:
+            supprimer_compte(depart, ids.emprunteur)
+
+    assert [r.statut for r in refus.value.reservations] == ["a_venir"]
+
+
+def test_deux_suppressions_simultanees_du_meme_compte(engine: Engine, ids: Ids) -> None:
+    with Session(engine) as premiere, Session(engine) as seconde:
+        seconde.get(User, ids.preteur)  # lu avant la première suppression
+        supprimer_compte(premiere, ids.preteur)
+        premiere.commit()
+
+        with pytest.raises(CompteSupprime):
+            supprimer_compte(seconde, ids.preteur)
