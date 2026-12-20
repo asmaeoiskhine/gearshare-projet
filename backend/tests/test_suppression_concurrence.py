@@ -2,11 +2,15 @@
 
 Il faut deux vraies transactions, donc de vrais commits : la fixture `db` n'en fait pas.
 Aucun thread : l'ordre des opérations est fixé, le résultat est toujours le même.
+
+Un objet « lu avant » est gardé dans une variable et relu par une assertion : sans référence,
+SQLAlchemy l'oublie et relit une valeur fraîche, et le test passerait même sans verrou.
 """
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from fastapi import HTTPException
@@ -86,7 +90,8 @@ def verifier_l_attente(session: Session, action: Callable[[], object]) -> None:
 
 def test_accepter_relit_la_demande_apres_un_refus_concurrent(engine: Engine, ids: Ids) -> None:
     with Session(engine) as lente, Session(engine) as rapide:
-        lente.get(Reservation, ids.demande)  # lue « en attente »
+        lue_avant = lente.get(Reservation, ids.demande)
+        assert lue_avant.statut == "en_attente"
         reservations(rapide).refuser(ids.demande, current_user_id=ids.preteur)
         rapide.commit()
 
@@ -106,7 +111,8 @@ def reserver(session: Session, ids: Ids) -> Reservation:
 
 def test_reserver_relit_l_objet_et_son_proprietaire(engine: Engine, ids: Ids) -> None:
     with Session(engine) as lente, Session(engine) as rapide:
-        assert lente.get(Item, ids.item).owner.supprime is False  # lus avant la suppression
+        lu_avant = lente.get(Item, ids.item)
+        assert lu_avant.owner.supprime is False
         marquer_supprime(rapide, rapide.get(User, ids.preteur))
         rapide.commit()
 
@@ -116,7 +122,8 @@ def test_reserver_relit_l_objet_et_son_proprietaire(engine: Engine, ids: Ids) ->
 
 def test_reserver_un_objet_efface_entre_temps_leve_introuvable(engine: Engine, ids: Ids) -> None:
     with Session(engine) as lente, Session(engine) as rapide:
-        lente.get(Item, ids.item)
+        lu_avant = lente.get(Item, ids.item)
+        assert lu_avant.titre == "Tente"
         rapide.delete(rapide.get(Item, ids.item))
         rapide.commit()
 
@@ -134,6 +141,58 @@ def test_une_ecriture_en_cours_d_un_compte_supprime_est_refusee(engine: Engine, 
             get_current_user_ecriture(lu_avant, lente)
 
     assert refus.value.status_code == 401
+
+
+NOUVEL_OBJET = {"titre": "Perceuse", "tarif_jour": "5.00"}
+CRENEAU = {"date_debut": "2026-11-01", "date_fin": "2026-11-03"}
+
+
+@pytest.mark.parametrize(
+    ("qui", "methode", "chemin", "corps"),
+    [
+        ("preteur", "POST", "/items", NOUVEL_OBJET),
+        ("preteur", "PUT", "/items/{item}", NOUVEL_OBJET),
+        ("preteur", "PATCH", "/items/{item}", {"description": "Appelez Emma"}),
+        ("preteur", "DELETE", "/items/{item}", None),
+        ("emprunteur", "POST", "/reservations", CRENEAU),
+        ("emprunteur", "POST", "/reservations/{demande}/avis", {"note": 5, "commentaire": "Fred"}),
+    ],
+    ids=["creer-objet", "remplacer-objet", "modifier-objet", "supprimer-objet", "reserver", "avis"],
+)
+def test_chaque_route_d_ecriture_refuse_un_compte_supprime_pendant_la_requete(
+    engine: Engine, ids: Ids, monkeypatch: pytest.MonkeyPatch,
+    qui: str, methode: str, chemin: str, corps: dict[str, Any] | None,
+) -> None:
+    """Le compte est supprimé juste après la vérification du jeton, par une autre session."""
+    user_id = getattr(ids, qui)
+    with Session(engine) as session:
+        session.get(Reservation, ids.demande).statut = "terminee"  # pour pouvoir laisser un avis
+        session.commit()
+    monkeypatch.setattr("app.api.deps.SessionLocal", lambda: Session(engine))
+    lire = UserRepository.get
+
+    def lire_puis_supprimer(self: UserRepository, demande: int) -> User | None:
+        user = lire(self, demande)
+        with Session(engine) as autre:
+            marquer_supprime(autre, autre.get(User, user_id))
+            autre.commit()
+        return user
+
+    monkeypatch.setattr(UserRepository, "get", lire_puis_supprimer)
+    if chemin == "/reservations":
+        corps = {**corps, "item_id": ids.item}
+
+    with TestClient(app) as client:
+        response = client.request(
+            methode, chemin.format(item=ids.item, demande=ids.demande), json=corps,
+            headers={"Authorization": f"Bearer {create_access_token(user_id, 0)}"},
+        )
+
+    assert response.status_code == 401
+    with Session(engine) as session:
+        assert [i.description for i in session.query(Item).filter_by(owner_id=ids.preteur)] == [None]
+        (reservation,) = session.query(Reservation).filter_by(item_id=ids.item)
+        assert reservation.avis is None
 
 
 @pytest.mark.parametrize(
@@ -177,9 +236,36 @@ def test_supprimer_un_objet_attend_l_acceptation_en_cours(engine: Engine, ids: I
             supprimer()
 
 
+def test_aucune_demande_n_arrive_pendant_la_suppression_d_un_objet(
+    engine: Engine, ids: Ids, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Entre la vérification des réservations et l'effacement, une demande doit attendre. Sinon
+    elle pourrait être envoyée et acceptée, puis effacée avec l'objet."""
+    verifier = ReservationRepository.list_ouvertes_de_l_item_for_update
+    demandes_bloquees = []
+
+    def verifier_puis_demander(self: ReservationRepository, item_id: int) -> list[Reservation]:
+        ouvertes = verifier(self, item_id)
+        with Session(engine) as demande:
+            verifier_l_attente(demande, lambda: reserver(demande, ids))
+        demandes_bloquees.append(True)
+        return ouvertes
+
+    monkeypatch.setattr(
+        ReservationRepository, "list_ouvertes_de_l_item_for_update", verifier_puis_demander
+    )
+
+    with Session(engine) as autre:
+        items(autre).supprimer(ids.item, current_user_id=ids.preteur)
+        autre.commit()
+
+    assert demandes_bloquees == [True]
+
+
 def test_accepter_une_demande_dont_l_objet_vient_d_etre_supprime(engine: Engine, ids: Ids) -> None:
     with Session(engine) as acceptation, Session(engine) as autre:
-        acceptation.get(Reservation, ids.demande)
+        lue_avant = acceptation.get(Reservation, ids.demande)
+        assert lue_avant.statut == "en_attente"
         items(autre).supprimer(ids.item, current_user_id=ids.preteur)
         autre.commit()
 
@@ -247,7 +333,8 @@ def test_la_suppression_de_l_emprunteur_attend_sa_demande_en_cours_puis_l_annule
 
 def test_accepter_apres_la_suppression_est_refuse(engine: Engine, ids: Ids) -> None:
     with Session(engine) as acceptation, Session(engine) as depart:
-        acceptation.get(Reservation, ids.demande)  # lue « en attente »
+        lue_avant = acceptation.get(Reservation, ids.demande)
+        assert lue_avant.statut == "en_attente"
         supprimer_compte(depart, ids.preteur)
         depart.commit()
 
@@ -278,7 +365,8 @@ def test_la_suppression_attend_un_paiement_en_cours_puis_est_refusee(
 
 def test_deux_suppressions_simultanees_du_meme_compte(engine: Engine, ids: Ids) -> None:
     with Session(engine) as premiere, Session(engine) as seconde:
-        seconde.get(User, ids.preteur)  # lu avant la première suppression
+        lu_avant = seconde.get(User, ids.preteur)
+        assert lu_avant.supprime is False
         supprimer_compte(premiere, ids.preteur)
         premiere.commit()
 
