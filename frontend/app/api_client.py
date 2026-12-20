@@ -8,10 +8,14 @@ import httpx
 class ApiError(Exception):
     """Erreur renvoyée par le backend, ou backend injoignable."""
 
-    def __init__(self, status_code: int, detail: Any) -> None:
+    def __init__(
+        self, status_code: int, detail: Any, reservations: list[dict[str, Any]] | None = None
+    ) -> None:
         super().__init__(f"{status_code}: {detail}")
         self.status_code = status_code
         self.detail = detail
+        # Ce qui empêche de supprimer son compte. Vide pour toutes les autres erreurs.
+        self.reservations = reservations or []
 
     def messages(self) -> list[str]:
         """Transforme le `detail` de l'erreur en messages affichables.
@@ -50,10 +54,10 @@ class ApiClient:
             raise ApiError(503, "Le service est momentanément indisponible.") from exc
         if response.is_error:
             try:
-                detail = response.json().get("detail")
+                corps = response.json()
             except ValueError:
-                detail = response.text
-            raise ApiError(response.status_code, detail)
+                raise ApiError(response.status_code, response.text) from None
+            raise ApiError(response.status_code, corps.get("detail"), corps.get("reservations"))
         return response.json() if response.content else None
 
     # --- authentification -------------------------------------------------
@@ -109,6 +113,14 @@ class ApiClient:
             "/auth/me/establishment",
             token=token,
             json={"establishment": establishment},
+        )
+
+    def delete_account(self, token: str | None, current: str, confirmation: bool) -> None:
+        self._send(
+            "DELETE",
+            "/auth/me",
+            token=token,
+            json={"current_password": current, "confirmation": confirmation},
         )
 
     def get_public_profile(self, user_id: int) -> dict[str, Any]:

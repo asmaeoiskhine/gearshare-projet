@@ -160,7 +160,7 @@ Tout se passe dans la transaction de `get_db`, sans `commit()` dans un repositor
 | `test_ac_01_6_une_collision_de_base_est_traduite_en_409` | Remplace `find_chevauchements` : garder l'appel avec des arguments positionnels |
 | `test_reservations.py` : `test_annuler_une_reservation_renvoie_200_et_statut_annulee`, `test_annuler_une_reservation_deja_annulee_renvoie_409` ; `test_autorisations.py` : `test_annuler_une_reservation` (emprunteur) ; `test_feature_demandes_reservation.py` : `test_annuler_une_reservation_active_conserve_la_regle_existante` ; `test_integration_demandes.py` : `test_l_action_annoncee_est_celle_que_l_api_accepte` (Bob, réservation active) | **À adapter** (étape 6) : Bob y annule un prêt de septembre ou d'octobre 2026, à la vraie date du jour. Fixer la date avant le 1er septembre |
 | `test_reservation_service.py` : `test_une_reservation_annulee_ne_bloque_plus_le_creneau`, `test_annuler_deux_fois_leve_un_conflit` ; `test_autorisations.py` : `test_annuler_la_reservation_d_un_autre_leve_acces_refuse` | **À adapter** (étape 6) : `annuler` demande aussi `aujourdhui` |
-| `test_feature_mes_reservations.py` : `test_ac_05_2_l_emprunteur_peut_seulement_annuler` | **À modifier** (étape 6) : la règle change. « Annuler » avant le début, aucune action ensuite |
+| `test_feature_mes_reservations.py` : `test_ac_05_2_l_emprunteur_peut_seulement_annuler`, devenu `..._annuler_avant_le_debut` | **À modifier** (étape 6) : la règle change. « Annuler » avant le début, aucune action ensuite |
 
 ## 3. Étapes
 
@@ -483,11 +483,11 @@ Les tests de concurrence suivent le modèle de `test_feature_mon_compte.py`, san
 | AC-01.4 | (B) `test_ac_01_4_nom_email_et_etablissement_n_apparaissent_plus` (liste, objet, prêts, emprunts) | 8 |
 | AC-01.5 | (B) `test_ac_01_5_reinscription_avec_le_meme_email_et_un_compte_vide` | 8 |
 | AC-01.6 | (B) `test_ac_01_6_ma_demande_en_attente_est_annulee_et_le_creneau_libere` (Carol réserve le même créneau) | 8 |
-| AC-01.7 | (B) `test_ac_01_7_un_anonyme_ne_peut_pas_supprimer_de_compte` ; (F) `test_ac_01_7_un_visiteur_est_renvoye_a_la_connexion` | 8, 10 |
+| AC-01.7 | (B) `test_ac_01_7_un_anonyme_ne_peut_pas_supprimer_de_compte` ; (F) `test_ac_01_7_et_01_11_sans_session_valable_retour_a_la_connexion` | 8, 10 |
 | AC-01.8 | (B) `test_ac_01_8_mot_de_passe_errone` (403, compte inchangé, session ouverte) | 8 |
 | AC-01.9 | (B) `test_ac_01_9_mot_de_passe_absent_ou_case_non_cochee` (422, compte inchangé) | 8 |
 | AC-01.10 | (B) `test_ac_01_10_supprimer_le_compte_d_un_autre_est_refuse` (`user_id` de Bob : 422, les deux comptes inchangés) | 8 |
-| AC-01.11 | (B) `test_ac_01_11_une_seconde_suppression_donne_401_et_ne_change_rien` ; (F) `test_ac_01_11_compte_deja_supprime_renvoie_a_la_connexion` | 8, 10 |
+| AC-01.11 | (B) `test_ac_01_11_une_seconde_suppression_donne_401_et_ne_change_rien` ; (F) même test que pour AC-01.7 | 8, 10 |
 | AC-01.12 | (B) `test_ac_01_12_un_refus_donne_la_raison_sans_le_mot_de_passe` ; (F) `test_ac_01_12_la_page_affiche_la_raison_sans_le_mot_de_passe` (403, 409, 422) | 8, 10 |
 | AC-01.13 | (B) `test_ac_01_13_mot_de_passe_errone_sans_la_liste_de_ce_qui_bloque` ; (F) `test_ac_01_13_la_page_n_affiche_que_l_erreur_de_mot_de_passe` | 8, 10 |
 | AC-02.1 | (B) `test_ac_02_1_un_emprunt_en_cours_bloque` | 8 |

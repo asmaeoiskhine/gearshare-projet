@@ -14,6 +14,9 @@
 {% if request.query_params.get("mot_de_passe") == "ok" %}
   <p class="alerte alerte-succes" role="status">Votre mot de passe est modifié. Reconnectez-vous.</p>
 {% endif %}
+{% if request.query_params.get("compte") == "supprime" %}
+  <p class="alerte alerte-succes" role="status">Votre compte est supprimé.</p>
+{% endif %}
 {% if erreur %}
   <p class="alerte alerte-erreur" role="alert">{{ erreur }}</p>
 {% endif %}
